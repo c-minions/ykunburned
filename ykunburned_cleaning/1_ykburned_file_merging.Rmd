@@ -1,0 +1,309 @@
+---
+title: "YK Burned File Merging"
+author: "Dani Trangmoe"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r, warning=FALSE}
+rm(list = ls())
+Sys.setenv(TZ = "UTC")
+
+library(data.table)
+library(ggplot2)
+library(lubridate)
+library(plotrix)
+library(signal)
+library(svMisc)
+library(zoo)
+library(stringr)
+library(plyr)
+library(dplyr)
+```
+
+
+# CH4 Flux Data
+
+```{r}
+
+
+#load in the full output flux data ##################
+fp = 'C:/Users/klynoe/Documents/sites/yk/ch4'
+files = list.files(path = fp,pattern = '*full_output.+csv$',recursive = T,full.names = T)
+
+#load the headers and data into their own lists
+h   = lapply(files, fread,skip = 1,nrow = 0)
+dat = lapply(files, fread,skip = 3,header = F,na.strings=c('-9999'))
+
+ls()
+
+#assign the headers to the data
+for (i in 1:length(h)) {
+  names(dat[[i]]) = names(h[[i]])
+}
+
+#make all the lists into one dataframe
+df <- rbindlist(dat, fill = TRUE)
+
+#arrange in chronological order, chop unnecessary 2024
+df <- df[order(df$date), ]
+df <- subset(df, df$date > as.POSIXct('2024-08-31'))
+
+#create a timestamp from the date and time
+df$ts = as.POSIXct(x = paste(df$date,df$time,sep = ' '),tz = 'UTC')
+df = df[!duplicated(df$ts),]
+
+#Round timestamps down to the nearest half hour- to fix some months with XX:34 instead of XX:30 timestamps
+df$ts <- round_date(df$ts, unit = "30 minutes")
+
+#take the min and max date rounding to the nearest full month
+mindate = floor_date(min(df$ts),unit = 'month')
+maxdate = ceiling_date(max(df$ts),unit = 'month')
+
+#create a timestamp variable every half hour to the full months
+ts = seq(from = mindate,to = maxdate,by = 60*30)
+ts = as.data.frame(ts)
+
+#merge with the flux data frame to create NAs where data is missing
+df_ch4 = merge(ts,df,by = 'ts',all.y = T)
+
+plot(df_ch4$ts, df_ch4$ch4_flux)
+
+#coerce character values to numeric where applicable
+for (i in 4:length(df_ch4)){
+  if (is.character(df_ch4[[i]])){
+    df_ch4[[i]] <- as.numeric(df_ch4[[i]])
+  }
+}
+
+summary(df_ch4$ch4_flux)
+
+
+ggplot(data = df_ch4)+
+  theme_bw()+
+  geom_point(aes(ts, ch4_flux))+
+  scale_y_continuous(limits = c(-1, 1))+ 
+  scale_x_datetime(date_breaks = "1 month", date_labels = "%b %d")+
+  geom_vline(xintercept = as.POSIXct('2024-11-01'), col = "green4")+
+  geom_vline(xintercept = as.POSIXct('2025-01-01'), col = "green4")+
+  geom_vline(xintercept = as.POSIXct('2025-05-16'), col = "green4")+
+  geom_vline(xintercept = as.POSIXct('2025-07-06'), col = "green4")
+
+```
+
+
+# No CH4 Flux Data
+
+```{r}
+
+
+#load in the full output flux data ##################
+fp = 'C:/Users/dtrangmoe/Documents/sites/yk/no_ch4'
+files = list.files(path = fp,pattern = '*full_output.+csv$',recursive = T,full.names = T)
+
+#load the headers and data into their own lists
+h   = lapply(files, fread,skip = 1,nrow = 0)
+dat = lapply(files, fread,skip = 3,header = F,na.strings=c('-9999'))
+
+ls()
+
+#assign the headers to the data
+for (i in 1:length(h)) {
+  names(dat[[i]]) = names(h[[i]])
+}
+
+#make all the lists into one dataframe
+df <- rbindlist(dat, fill = TRUE)
+
+#create a timestamp from the date and time
+df$ts = as.POSIXct(x = paste(df$date,df$time,sep = ' '),tz = 'UTC')
+df = df[!duplicated(df$ts),]
+
+#Round timestamps down to the nearest half hour- to fix some months with XX:34 instead of XX:30 timestamps
+df$ts <- round_date(df$ts, unit = "30 minutes")
+
+#take the min and max date rounding to the nearest full month
+mindate = floor_date(min(df$ts),unit = 'month')
+maxdate = ceiling_date(max(df$ts),unit = 'month')
+
+#create a timestamp variable every half hour to the full months
+ts = seq(from = mindate,to = maxdate,by = 60*30)
+ts = as.data.frame(ts)
+
+
+#merge with the flux data frame to create NAs where data is missing
+df_both = merge(ts,df,by = 'ts',all.x = T)
+
+#coerce character values to numeric where applicable
+for (i in 4:length(df_both)){
+  if (is.character(df_both[[i]])){
+    df_both[[i]] <- as.numeric(df_both[[i]])
+  }
+}
+
+summary(df_both$co2_flux)
+
+df_both <- subset(df_both, df_both$ts > as.POSIXct('2024-08-31'))
+
+ggplot(data = df_both)+
+  theme_bw()+
+  geom_point(aes(ts, co2_flux))+
+  scale_y_continuous(limits = c(-30, 30))+ 
+  scale_x_datetime(date_breaks = "1 month", date_labels = "%b %d")+
+  geom_vline(xintercept = as.POSIXct('2025-01-01'), col = "green4")+
+  geom_vline(xintercept = as.POSIXct('2025-04-01'), col = "green4")+
+  geom_vline(xintercept = as.POSIXct('2025-05-16'), col = "green4")+
+  geom_vline(xintercept = as.POSIXct('2025-07-06'), col = "green4")
+
+```
+
+
+# Create dataframe with data coverage from both file runs
+
+```{r}
+
+df = full_join(df_both, df_ch4, by = 'ts', suffix=c('', '.ch4'))
+
+
+#plot to identify gaps between datasets
+ggplot(df)+
+  geom_point(aes(ts,ch4_flux.ch4, col = 'CH4'))+
+  geom_point(aes(ts,ch4_flux, col = 'Both'))
+
+ggplot(df)+
+  geom_point(aes(ts,co2_flux, col = 'Both'))+
+  geom_point(aes(ts,co2_flux.ch4, col = 'CH4'))
+
+
+# Compare ch4 fluxes between the two datasets
+ggplot(df)+
+  geom_point(aes(ch4_flux.ch4, ch4_flux))+
+  geom_abline(intercept = 0, slope = 1, col = "red")
+
+#list columns that came from the methane only dataframe
+ch4_columns <- names(df)[grep("\\.ch4$", names(df))]
+
+
+## scans all rows in df, and if ch4 is not available data in the "both" columns of the data frame is replaced by corresponding data from "ch4" data frame
+
+for(i in 1:length(ch4_columns)) {
+
+  col_to_reference = ch4_columns[i]
+  col_to_replace = sub(".ch4$", "", ch4_columns[i])
+
+  for (j in 1:nrow(df)) {
+    if (is.na(df[j,'ch4_flux'])) {
+
+      df[j, col_to_replace] <- df[j, col_to_reference]
+
+    }
+  }
+}
+
+
+ggplot(df)+
+  geom_point(aes(ts,ch4_flux.ch4, col = 'CH4'))+
+  geom_point(aes(ts,ch4_flux, col = 'Both'))
+
+
+summary(df)
+
+# creates logical vector indicating with columns to keep, then removes all others (removes duplicates)
+df <- df[, !names(df) %in% ch4_columns]
+
+summary(df$ts)
+
+df = subset(df, select = df_cols_to_keep)
+
+## check for duplicates
+df = df[!duplicated(df$ts),]
+
+
+```
+
+#Save
+```{r}
+
+write.csv(df, 'C:/Users/dtrangmoe/Documents/sites/yk/ykburned_fluxes_2024_2025_merged.csv',row.names = F)
+
+```
+
+
+
+### Biomet
+
+```{r}
+
+rm(list = ls())
+
+#load in the full output flux data ##################
+fp = 'C:/Users/dtrangmoe/Documents/sites/yk/biomet/ch4'
+files = list.files(path = fp,pattern = '*biomet.+csv$',recursive = T,full.names = T)
+
+#load the headers and data into their own lists
+h   = lapply(files, fread,skip = 0,nrow = 0)
+dat = lapply(files, fread,skip = 2,header = F,na.strings=c('-9999'))
+
+ls()
+
+#assign the headers to the data
+for (i in 1:length(h)) {
+  names(dat[[i]]) = names(h[[i]])
+}
+
+#make all the lists into one dataframe
+df <- rbindlist(dat, fill = TRUE)
+
+#arrange in chronological order
+df <- df[order(df$date), ]
+
+#remove previous data
+df <- subset(df, df$date > as.POSIXct('2024-08-31'))
+
+
+#create a timestamp from the date and time
+df$ts = as.POSIXct(x = paste(df$date,df$time,sep = ' '),tz = 'UTC')
+
+#Round timestamps down to the nearest half hour- to fix some months with XX:34 instead of XX:30 timestamps
+df$ts <- round_date(df$ts, unit = "30 minutes")
+
+# Remove duplicates
+df = df[!duplicated(df$ts),]
+
+#take the min and max date rounding to the nearest full month
+mindate = floor_date(min(df$ts),unit = 'month')
+maxdate = ceiling_date(max(df$ts),unit = 'month')
+
+#create a timestamp variable every half hour to the full months
+ts = seq(from = mindate,to = maxdate,by = 60*30)
+ts = as.data.frame(ts)
+
+#merge with the flux data frame to create NAs where data is missing
+df_met = merge(ts,df,by = 'ts',all.y = T)
+
+plot(df_met$ts, df_met$TA_1_1_1)
+
+summary(df_met)
+
+#coerce character values to numeric where applicable
+for (i in 4:length(df_met)){
+  if (is.character(df_met[[i]])){
+    df_met[[i]] <- as.numeric(df_met[[i]])
+  }
+}
+
+summary(df_met)
+
+```
+
+
+#Save
+```{r}
+
+write.csv(df_met, 'C:/Users/dtrangmoe/Documents/sites/yk/ykburned_biomet_2024_2025_merged.csv',row.names = F)
+
+```
+
+
