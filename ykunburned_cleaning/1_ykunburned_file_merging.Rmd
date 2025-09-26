@@ -297,7 +297,7 @@ for (i in 4:length(df_met)){
 
 summary(df_met)
 
-df_met[is.na(df_met)] <- -9999
+#df_met[is.na(df_met)] <- -9999
 
 ```
 

@@ -37,30 +37,70 @@ Load in eddypro output files
 
 tz = "UTC"
 
-df = fread(input = "C:/Users/klynoe/Documents/YKD/gf/YKD_15B_met_2024_clean_kbl.csv" )
+df = fread(input = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_fluxes_2024_2025_merged.csv' )
+met = fread(input ='C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_cleaned.csv')
 
-
-#df = read.csv('C:/Users/klynoe/Documents/YKD/gf/YKD_15B_met_2023_clean_kbl.csv', row.names = NULL)
 
  
 
-#df = df %>% relocate (datetime)
+#df = df %>% relocate (ts)
 
 #df = df[,-c(1,3)]
 
-#colnames(df)[1] = "datetime"
+#colnames(df)[1] = "ts"
  
-# Ensure datetime is in POSIXct format with UTC timezone
-df$datetime <- as.POSIXct(df$datetime, format = "%Y-%m-%d %H:%M:%S", tz = "UTC")
-df$ts <- as.POSIXct(df$ts, format = "%Y-%m-%d %H:%M:%S", tz = "UTC")
+# Ensure ts is in POSIXct format with UTC timezone
+df$TIMESTAMP<- as.POSIXct(df$ts, tz = "UTC", format = "%Y-%m-%d %H:%M")
+
+
+
+#df$ts <- as.POSIXct(df$ts, format = "%Y-%m-%d %H:%M:%S", tz = "UTC")
 
 ```
 
+# -9999 to NA
+```{r}
+num_cols <- sapply(df, is.numeric)
+df <- as.data.frame(df)
+df[num_cols] <- lapply(df[num_cols], function(x) {
+  x[x == -9999] <- NA
+  return(x)
+})
+
+```
+
+#needing to fill met file with dates so rows align with flux
+```{r}
+# Ensure timestamps are POSIXct
+df$TIMESTAMP <- as.POSIXct(df$TIMESTAMP, tz = "UTC")
+met$TIMESTAMP <- as.POSIXct(met$TIMESTAMP, tz = "UTC")
+
+# Create a full timestamp sequence covering the range
+full_ts <- seq(from = min(c(df$TIMESTAMP, met$TIMESTAMP), na.rm = TRUE),
+               to   = max(c(df$TIMESTAMP,met$TIMESTAMP), na.rm = TRUE),
+               by   = "30 min")  # adjust interval as needed
+
+# Make new dataframes with full timestamps
+df_filled <- full_ts %>%
+  as.data.frame() %>%
+  rename(TIMESTAMP = ".") %>%
+  left_join(df, by = "TIMESTAMP")
+
+met_filled <- full_ts %>%
+  as.data.frame() %>%
+  rename(TIMESTAMP = ".") %>%
+  left_join(met, by = "TIMESTAMP")
+
+df = df_filled
+met = met_filled
+
+
+```
 
 #Creates a variable to input a date range for the plots in the flux section of
 #cleaning code. Used to easily change date range for different data sets. 
 ```{r, warning=FALSE}
-flux_dates <- c('2024-01-01', '2024-12-31')
+flux_dates <- c('2024-09-01', '2025-09-01')
 ```
 
 #Create Flags
@@ -85,7 +125,7 @@ plot(df$qc_co2_flux, df$co2_flux.flag)
 combine energy fluxes by met and flux components
 
 ```{r}
-df$met = (df$LWIN_1_1_1.c + df$SWIN_1_1_1.c) - (df$LWOUT_1_1_1.c + df$SWOUT_1_1_1.c)
+df$met = (met$LWIN_1_1_1.c + met$SWIN_1_1_1.c) - (met$LWOUT_1_1_1.c + met$SWOUT_1_1_1.c)
 df$flux = df$H + df$LE
 
 plot(df$met, df$flux)
@@ -283,8 +323,8 @@ use night-time only flux values and plot Ustar based on data drop off
 df$nightCO2 = co2_flux.limits
 df$nightCO2 = replace(df$nightCO2,df$SWIN_1_1_1 > 5,NA)
 
-Uthreshold=0.065
-ggplot(data = df,aes(`u*`,nightCO2))+
+Uthreshold=0.075
+ggplot(data = df,aes(`u.`,nightCO2))+
   ylab(expression(paste("Flux (g-C", ~CO[2], ~"m",""^"-2","d",""^"-1",")")))+
   geom_point()+xlab("U*")+
   scale_x_continuous(limits = c(0,1))+
@@ -297,7 +337,7 @@ pick threshold and filter based on plots above, I liked .065
 
 created flag to indicate where u* values are below our threshold- makes cleaning with u* optional but easy when using cleaned data sets
 ```{r, warning=FALSE}
-df$u_flag = ifelse(df$`u*` < Uthreshold,1,0)
+df$u_flag = ifelse(df$`u.` < Uthreshold,1,0)
 ```
 
 ## Combine Cleaning
@@ -384,15 +424,15 @@ summary(df$co2_flux.flag)
 color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,co2_flux,color = co2_flux.flag))+
-  #geom_point(aes(datetime,co2_flux.c),col='black')+
+  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
+  #geom_point(aes(ts,co2_flux.c),col='black')+
   scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC CO2 Flux")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,co2_flux,color = co2_flux.flag))+
-  geom_point(aes(datetime,co2_flux.c),col='black')+
+  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
+  geom_point(aes(ts,co2_flux.c),col='black')+
   scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC CO2 Flux")
@@ -404,28 +444,28 @@ scale_color_manual(values = color_map, name = "QC CO2 Flux")
 ```{r, warning=FALSE}
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,co2_flux),col='red')+
-  geom_point(aes(datetime,co2_flux.c),col='black')+
+  geom_point(aes(ts,co2_flux),col='red')+
+  geom_point(aes(ts,co2_flux.c),col='black')+
   scale_y_continuous(limits=c(-12,8))+
-    #scale_x_datetime(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
+    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,co2_flux,colour = qc_co2_flux))+
-  geom_point(aes(datetime,co2_flux.c),col='black')+
+  geom_point(aes(ts,co2_flux,colour = qc_co2_flux))+
+  geom_point(aes(ts,co2_flux.c),col='black')+
   scale_y_continuous(limits=c(-12,8))+
-    #scale_x_datetime(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
+    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,co2_flux,color = co2_flux.flag))+
+  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
   scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC CO2 Flux")  
  
  ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,co2_flux,color = co2_flux.flag))+
-  geom_point(aes(datetime,co2_flux.c),col='black')+
+  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
+  geom_point(aes(ts,co2_flux.c),col='black')+
   scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC CO2 Flux")  
@@ -436,15 +476,15 @@ scale_color_manual(values = color_map, name = "QC CO2 Flux")
 ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
   geom_point(aes(ts,co2_flux), col='red')+
   geom_point(aes(ts,co2_flux.c), col='black')+
-  #scale_x_datetime(limits = as.POSIXct(c("2024-07-25",'2024-10-22'),format="%F"))+
+  #scale_x_ts(limits = as.POSIXct(c("2024-07-25",'2024-10-22'),format="%F"))+
   scale_y_continuous (expression('NEE ('*mu*mol~m^-2~s^-1*')'),
                       limits = c(-20,20))
 
 ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
   geom_point(aes(ts,co2_flux))+
-  #scale_x_datetime(limits = as.POSIXct(c("2024-07-25",'2024-10-22'),format="%F"))+
+  #scale_x_ts(limits = as.POSIXct(c("2024-07-25",'2024-10-22'),format="%F"))+
   scale_y_continuous (expression('NEE ('*mu*mol~m^-2~s^-1*')'),
-                      limits = c(-5,5))
+                      limits = c(-10,7))
 ```
 
 See data with multiple layers of the MAD filter to see if it should be changed
@@ -500,8 +540,8 @@ N = 3
 df$ch4_flux.c = ifelse(abs(ch4fluxclean - Flux_filt) > (N * roll.mad),NA,ch4fluxclean)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux,col='uncleaned'))+
-  geom_point(aes(datetime,ch4_flux.c,col='cleaned'))+
+  geom_point(aes(ts,ch4_flux,col='uncleaned'))+
+  geom_point(aes(ts,ch4_flux.c,col='cleaned'))+
   scale_y_continuous(limits = c(-.25,.3))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
   scale_color_manual(values=c('black','red'))
@@ -520,15 +560,15 @@ summary(df$ch4_flux.flag)
 color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux,color = ch4_flux.flag))+
-  #geom_point(aes(datetime,ch4_flux.c),col='black')+
+  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
+  #geom_point(aes(ts,ch4_flux.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC ch4 Flux")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux,color = ch4_flux.flag))+
-  geom_point(aes(datetime,ch4_flux.c),col='black')+
+  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
+  geom_point(aes(ts,ch4_flux.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC ch4 Flux")
@@ -560,28 +600,28 @@ CH4_FALLSOILTCOMP
 ```{r, warning=FALSE}
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux),col='red')+
-  geom_point(aes(datetime,ch4_flux.c),col='black')+
+  geom_point(aes(ts,ch4_flux),col='red')+
+  geom_point(aes(ts,ch4_flux.c),col='black')+
   scale_y_continuous(limits=c(-.5,.8))+
-    #scale_x_datetime(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
+    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux,colour = qc_ch4_flux))+
-  geom_point(aes(datetime,ch4_flux.c),col='black')+
+  geom_point(aes(ts,ch4_flux,colour = qc_ch4_flux))+
+  geom_point(aes(ts,ch4_flux.c),col='black')+
   scale_y_continuous(limits=c(-.5,.8))+
-    #scale_x_datetime(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
+    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux,color = ch4_flux.flag))+
+  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
   scale_y_continuous(limits=c(-.5,.8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC CH4 Flux")  
  
  ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,ch4_flux,color = ch4_flux.flag))+
-  geom_point(aes(datetime,ch4_flux.c),col='black')+
+  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
+  geom_point(aes(ts,ch4_flux.c),col='black')+
   scale_y_continuous(limits=c(-.5,.8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC CH4 Flux")  
@@ -626,8 +666,8 @@ N = 3
 df$H.c = ifelse(abs(Hclean - Flux_filt) > (N * roll.mad),NA,Hclean)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,Hclean,col='uncleaned'))+
-  geom_point(aes(datetime,H.c,col='cleaned'))+
+  geom_point(aes(ts,Hclean,col='uncleaned'))+
+  geom_point(aes(ts,H.c,col='cleaned'))+
   scale_y_continuous(limits=c(-150,350))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
   scale_color_manual(values=c('black','red'))
@@ -657,15 +697,15 @@ summary(df$H.flag)
 color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,H,color = H.flag))+
-  #geom_point(aes(datetime,H.c),col='black')+
+  geom_point(aes(ts,H,color = H.flag))+
+  #geom_point(aes(ts,H.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC H Flux")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,H,color = H.flag))+
-  geom_point(aes(datetime,H.c),col='black')+
+  geom_point(aes(ts,H,color = H.flag))+
+  geom_point(aes(ts,H.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC H Flux")
@@ -712,8 +752,8 @@ N = 6
 df$LE.c = ifelse(abs(LEclean - Flux_filt) > (N * roll.mad),NA,LEclean)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,LEclean,col='uncleaned'))+
-  geom_point(aes(datetime,LE.c,col='cleaned'))+
+  geom_point(aes(ts,LEclean,col='uncleaned'))+
+  geom_point(aes(ts,LE.c,col='cleaned'))+
   scale_y_continuous(limits=c(-100,200))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
   scale_color_manual(values=c('black','red'))
@@ -743,15 +783,15 @@ summary(df$LE.flag)
 color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,LE,color = LE.flag))+
-  #geom_point(aes(datetime,LE.c),col='black')+
+  geom_point(aes(ts,LE,color = LE.flag))+
+  #geom_point(aes(ts,LE.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC LE Flux")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(datetime,LE,color = LE.flag))+
-  geom_point(aes(datetime,LE.c),col='black')+
+  geom_point(aes(ts,LE,color = LE.flag))+
+  geom_point(aes(ts,LE.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
   scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
 scale_color_manual(values = color_map, name = "QC LE Flux")
@@ -865,7 +905,7 @@ ggplot(data = diel)+geom_hline(yintercept = 0)+
 # Save
 
 ```{r, warning=FALSE}
-df <- df[!duplicated(df$datetime), ]
+df <- df[!duplicated(df$ts), ]
 
-write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/gf/YKD_15B_met_flux_2024_clean_kbl.csv',row.names = F,quote = T)
+write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_fluxes_2024_2025_cleaned.csv',row.names = F,quote = T)
 ```

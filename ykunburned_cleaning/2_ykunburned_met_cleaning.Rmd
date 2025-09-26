@@ -32,14 +32,14 @@ library(dplyr)
 
 
 df = fread(input = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_merged.csv' )
-
+df_flux <- fread('C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_fluxes_2024_2025_merged.csv')
 
 df$TIMESTAMP <- as.POSIXct(paste(df$date, df$time),
                            format = "%Y-%m-%d %H:%M",
                            tz = "UTC")
 
 
-df$TIMESTAMP <- as.POSIXct(df$TIMESTAMP, tz = "UTC")
+df_flux$TIMESTAMP<- as.POSIXct(df_flux$ts, tz = "UTC")
 
 str(df)
 ```
@@ -58,6 +58,43 @@ df[num_cols] <- lapply(df[num_cols], function(x) {
   x[x == -9999] <- NA
   return(x)
 })
+
+```
+
+```{r}
+
+
+df <- merge(df, df_flux[, c("ts", "air_t_mean", "air_pressure", "RH")], by = "ts", all.x = TRUE)
+
+rm(df_flux)
+
+df$TIMESTAMP <- df$ts
+
+```
+
+```{r, warning=FALSE}
+biomet_dates <- c('2024-09-01', '2025-09-01')
+```
+
+# airt from both files for better coverage when gapfilling, pick one for final product!
+```{r, warning=FALSE}
+
+## Compare flux and biomet data coverage
+ggplot(df)+
+  geom_point(aes(ts,TA_1_1_1, col = 'met'))+
+  geom_point(aes(ts,air_t_mean, col = 'flux'))
+
+# Merge the two for better data coverage
+
+df$TA_1_1_1 <- ifelse(is.na(df$TA_1_1_1), df$air_t_mean, df$TA_1_1_1)
+
+# remove redundant column
+df <- df[,-'air_t_mean']
+
+
+
+
+
 
 ```
 
@@ -162,66 +199,15 @@ ggplot(data = df)+
   geom_hline(yintercept = 97,col = 'red')+
   scale_y_continuous(limits = c(90,110),
                      expression ('Barometric Pressure ('*kPa*')'))
-```
-## Rolling MAD
-```{r, warning=FALSE}
-f = air_pressure.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
 
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = mad,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
+df$air_pressure.c = df$air_pressure.limits
 
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,air_pressure.limits,col='Pressure'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(0,110))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
 ```
 
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 4
 
-#Add clean value to dataframe (_.c)
 
-df$air_pressure.c = ifelse(abs(air_pressure.limits - mad_filt) > (N * roll.mad),NA,air_pressure.limits)
 
-#Compare cleaned vs. uncleaned
 
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,air_pressure,col='Uncleaned'))+
-  geom_point(aes(TIMESTAMP,air_pressure.c,col='Cleaned'))+
-  scale_y_continuous(limits = c(90,110))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
-```
-
-```{r, warning=FALSE}
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,air_pressure.limits),col='red')+
-  geom_point(aes(TIMESTAMP,air_pressure.c),col='black')+
-  scale_y_continuous(limits = c(80,115))+
-scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))
-```
 
 
 #Soil Heat Flux
@@ -285,68 +271,12 @@ plot(df$TIMESTAMP,df$PPFD_1_1_1,ylim = c(0,1850));abline(h=1750, col= 'red');abl
 PPFD_1_1_1.limits = replace(df$PPFD_1_1_1, df$PPFD_1_1_1 < 0 | df$PPFD_1_1_1 > 1750,NA)
 hist(PPFD_1_1_1.limits,breaks=100)
 plot(PPFD_1_1_1.limits)
+
+df$PPFD_1_1_1.c = PPFD_1_1_1.limits 
 ```
 
 
-### Rolling SD 
-(Changed to SD because MAD was cutting good data)
-```{r, warning=FALSE}
-f = PPFD_1_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
 
-n = 14*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = sd,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,PPFD_1_1_1.limits,col='PAR in'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-15,1800))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-
-```
-
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 6
-
-#Add clean value to dataframe (_.c)
-
-df$PPFD_1_1_1.c = ifelse(abs(PPFD_1_1_1.limits - mad_filt) > (N * roll.mad),NA,PPFD_1_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,PPFD_1_1_1.limits,col='Uncleaned'))+
-  geom_point(aes(TIMESTAMP,PPFD_1_1_1.c,col='Cleaned'))+
-  scale_y_continuous(limits = c(0,2000))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
-```
-
-```{r, warning=FALSE}
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,PPFD_1_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,PPFD_1_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-500,1300))
-```
 
 
 
@@ -364,68 +294,8 @@ plot(df$TIMESTAMP,df$RN_1_1_1,ylim = c(-400,850));abline(h=835,col= 'red');ablin
 RN_1_1_1.limits = replace(df$RN_1_1_1, df$RN_1_1_1 < -300 | df$RN_1_1_1 > 835,NA)
 hist(RN_1_1_1.limits,breaks=100)
 plot(df$TIMESTAMP,RN_1_1_1.limits)
-```
-## Rolling SD
-```{r, warning=FALSE}
-f = RN_1_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
 
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = sd,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,RN_1_1_1.limits,col='Net Rad'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-5,150))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-
-
-```
-
-
-```{r, warning=FALSE}
-
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 4 
-
-#Add clean value to dataframe (_.c)
-
-df$RN_1_1_1.c = ifelse(abs(RN_1_1_1.limits - mad_filt) > (N * roll.mad),NA,RN_1_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,RN_1_1_1.limits,col='Uncleaned'))+
-  geom_point(aes(TIMESTAMP,RN_1_1_1.c,col='Cleaned'))+
-  scale_y_continuous(limits = c(-250,600))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
-```
-
-```{r, warning=FALSE}
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,RN_1_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,RN_1_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-500,600))
-
+df$RN_1_1_1.c = RN_1_1_1.limits
 ```
 
 # Shortwave in 
@@ -443,61 +313,8 @@ SWIN_1_1_1.limits <- df$SWIN_1_1_1
 SWIN_1_1_1.limits[df$SWIN_1_1_1 < 0] <- 0
 hist(SWIN_1_1_1.limits,breaks=100)
 plot(df$TIMESTAMP,SWIN_1_1_1.limits)
-```
 
-## Rolling SD 
-```{r, warning=FALSE}
-f = SWIN_1_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
-
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = sd,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,SWIN_1_1_1.limits,col='Shortwave in'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-5,800))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-
-```
-
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 4
-
-#Add clean value to dataframe (_.c)
-
-df$SWIN_1_1_1.c = ifelse(abs(SWIN_1_1_1.limits - mad_filt) > (N * roll.mad),NA,SWIN_1_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-plot(df$TIMESTAMP,df$SWIN_1_1_1,col='red',ylim = c(-1,925));points(df$TIMESTAMP,df$SWIN_1_1_1.c)
-```
-
-```{r, warning=FALSE} 
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,SWIN_1_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,SWIN_1_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-300,700))
+df$SWIN_1_1_1.c = SWIN_1_1_1.limits
 ```
 
 
@@ -517,64 +334,11 @@ SWOUT_1_1_1.limits <- df$SWOUT_1_1_1
 SWOUT_1_1_1.limits[df$SWOUT_1_1_1 < 0] <- 0
 hist(SWOUT_1_1_1.limits,breaks=100)
 plot(df$TIMESTAMP,SWOUT_1_1_1.limits)
+
+df$SWOUT_1_1_1.c = SWOUT_1_1_1.limits
 ```
 
 
-### Rolling MAD
-
-```{r, warning=FALSE}
-f = SWOUT_1_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
-
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = sd,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,SWOUT_1_1_1.limits,col='Shortwave out'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-5,100))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-
-
-```
-
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 5
-
-#Add clean value to dataframe (_.c)
-
-df$SWOUT_1_1_1.c = ifelse(abs(SWOUT_1_1_1.limits - mad_filt) > (N * roll.mad),NA,SWOUT_1_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-plot(df$TIMESTAMP,df$SWOUT_1_1_1,col='red',ylim = c(0,110));points(df$TIMESTAMP,df$SWOUT_1_1_1.c)
-```
-
-```{r, warning=FALSE}
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*4,ymin = mad_filt-roll.mad*4,fill='4'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,SWOUT_1_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,SWOUT_1_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-200,300))
-```
 
 
 # Albedo 
@@ -740,66 +504,6 @@ plot(df$TS_1_1_1.c)
 
 ```
 
-## Rolling MAD 
-```{r, warning=FALSE}
-f = TS_1_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
-
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = mad,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,TS_1_1_1.limits,col='Soil T'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-8,15))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-```
-
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 10
-
-#Add clean value to dataframe (_.c)
-
-df$TS_1_1_1.c = ifelse(abs(TS_1_1_1.limits - mad_filt) > (N * roll.mad),NA,TS_1_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,TS_1_1_1.limits,col='Uncleaned'))+
-  geom_point(aes(TIMESTAMP,df$TS_1_1_1.c,col='Cleaned'))+
-  scale_y_continuous(limits = c(-10,15))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
-
-```
-
-```{r, warning=FALSE}
-
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,TS_1_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,TS_1_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-15,30))
-```
 
 
 #15 Cm depth Therm
@@ -821,69 +525,6 @@ ggplot(data = df)+ theme_bw()+ geom_hline(yintercept = 0)+
 
 plot(df$TS_2_1_1.c)
 ```
-## Rolling MAD
-
-```{r, warning=FALSE}
-f = TS_2_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
-
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = mad,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,TS_2_1_1.limits,col='Soil T'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-5,15))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-```
-
-
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 10
-
-#Add clean value to dataframe (_.c)
-
-df$TS_2_1_1.c = ifelse(abs(TS_2_1_1.limits - mad_filt) > (N * roll.mad),NA,TS_2_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,TS_2_1_1.limits,col='Uncleaned'))+
-  geom_point(aes(TIMESTAMP,df$TS_2_1_1.c,col='Cleaned'))+
-  scale_y_continuous(limits = c(-10,15))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
-
-```
-
-
-```{r, warning=FALSE}
-
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,TS_2_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,TS_2_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-15,30))
-```
 
 #15 Cm depth Therm
 
@@ -904,70 +545,6 @@ ggplot(data = df)+ theme_bw()+ geom_hline(yintercept = 0)+
 
 plot(df$TS_3_1_1.c)
 ```
-## Rolling MAD
-
-```{r, warning=FALSE}
-f = TS_3_1_1.limits # first make a new flux vector to apply the above filters
-# prepare the inputs for a zero-phase (forward and reverse) filter  
-ind       = which(complete.cases(f))   # first save the index of all the NAs
-b         = rep(1,8)/8                 # moving average coefficient
-a         = 1                          # coefficient of the ARMA filter
-mad_i    = filtfilt(b, a, na.omit(f)) #create a forward and reverse ARMA filter
-mad_filt = f                          # make a copy of the full fluxes again
-mad_filt[ind] = mad_i                # apply the filter where the real data exist
-
-n = 7*48 # set the length of the rolling filter, 48 half hours in day * x days
-roll.mad = rollapply(data = mad_filt,
-                     width = n,
-                     FUN = mad,
-                     partial = TRUE,
-                     na.rm = T,
-                     fill = NA)  #create a rolling MAD or sd or other
-roll.mad[is.na(mad_filt)] = NA  #make NA values where NAs exist in the real data
-
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,TS_3_1_1.limits,col='Soil T'))+
-  geom_line(aes(TIMESTAMP,mad_filt,col='Filter'))+
-  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
-  scale_y_continuous(limits = c(-5,15))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('yellow','red','black'))
-```
-
-
-```{r, warning=FALSE}
-#adjust this value (N) to tweak how many MADs to be away from the norm
-N = 10
-
-#Add clean value to dataframe (_.c)
-
-df$TS_3_1_1.c = ifelse(abs(TS_3_1_1.limits - mad_filt) > (N * roll.mad),NA,TS_3_1_1.limits)
-
-#Compare cleaned vs. uncleaned
-
-ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(TIMESTAMP,TS_3_1_1.limits,col='Uncleaned'))+
-  geom_point(aes(TIMESTAMP,df$TS_3_1_1.c,col='Cleaned'))+
-  scale_y_continuous(limits = c(-10,15))+
-  scale_x_datetime(limits = as.POSIXct(biomet_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
-
-```
-
-
-```{r, warning=FALSE}
-
-ggplot(data = df)+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*6,ymin = mad_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*3,ymin = mad_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*2,ymin = mad_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = TIMESTAMP,ymax = mad_filt+roll.mad*1,ymin = mad_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(TIMESTAMP,TS_3_1_1.limits),col='red')+
-  geom_point(aes(TIMESTAMP,TS_3_1_1.c),col='black')+
-  scale_y_continuous(limits = c(-15,30))
-```
-
 
 # All soil therms
 ```{r, warning=FALSE}
@@ -979,8 +556,6 @@ ggplot(data = df)+ theme_bw()+
   
   scale_x_datetime(biomet_dates)
 ```
-
-
 
 
 # Volumetric Water Content
@@ -997,7 +572,7 @@ ggplot(data = df)+
 # Save
 
 ```{r, warning=FALSE}
-write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/gf/YKD_15B_met_2024_clean_kbl.csv',row.names = F,quote = T)
+write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_cleaned.csv',row.names = F,quote = T)
 
 ```
 
