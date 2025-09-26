@@ -97,6 +97,16 @@ met = met_filled
 
 ```
 
+#this is to get rid of duplicate columns such as ts (avoid the  .x, .y)
+```{r}
+df <- full_join(df, met, by = "TIMESTAMP")
+
+# For duplicate columns (".x"/".y"), keep the .x version and drop .y
+df <- df %>%
+  rename_with(~ gsub("\\.x$", "", .x)) %>%   # strip .x suffix
+  select(-ends_with(".y"))                   # drop .y versions
+
+```
 #Creates a variable to input a date range for the plots in the flux section of
 #cleaning code. Used to easily change date range for different data sets. 
 ```{r, warning=FALSE}
@@ -907,5 +917,5 @@ ggplot(data = diel)+geom_hline(yintercept = 0)+
 ```{r, warning=FALSE}
 df <- df[!duplicated(df$ts), ]
 
-write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_fluxes_2024_2025_cleaned.csv',row.names = F,quote = T)
+write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_met_fluxes_2024_2025_cleaned.csv',row.names = F,quote = T)
 ```
