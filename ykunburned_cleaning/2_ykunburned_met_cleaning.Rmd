@@ -1,7 +1,7 @@
 ---
-title: "ykd burned"
+title: "ykd unburned"
 author: "Kaj"
-date: "2025-03-14"
+date: "2025-09-25"
 output: html_document
 ---
 
@@ -31,31 +31,52 @@ library(dplyr)
 ```{r, warning=FALSE}
 
 
-df = fread(input = "C:/Users/klynoe/Documents/YKD/gf/YKD_15B_met_flux_2024_clean.csv" )
+df = fread(input = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_merged.csv' )
 
-df$TIMESTAMP = df$datetime
+
+df$TIMESTAMP <- as.POSIXct(paste(df$date, df$time),
+                           format = "%Y-%m-%d %H:%M",
+                           tz = "UTC")
+
+
 df$TIMESTAMP <- as.POSIXct(df$TIMESTAMP, tz = "UTC")
 
+str(df)
 ```
 
 ```{r, warning=FALSE}
-biomet_dates <- c('2024-01-01', '2024-12-31')
+biomet_dates <- c('2024-09-01', '2025-09-01')
 #biomet_dates <- c('2024-10-30', '2024-12-01')
+```
+
+#TURNING -9999 ETC TO NA 
+```{r}
+
+num_cols <- sapply(df, is.numeric)
+df <- as.data.frame(df)
+df[num_cols] <- lapply(df[num_cols], function(x) {
+  x[x == -9999] <- NA
+  return(x)
+})
+
 ```
 
 # Air T 
 ```{r, warning=FALSE}
+
+# Convert Kelvin to Celsius
+
 ggplot(data = df)+
-  geom_point(aes(TIMESTAMP, air_t_mean),col='black')+
+  geom_point(aes(TIMESTAMP, TA_1_1_1),col='black')+
   scale_y_continuous(limits = c(-40,40),
                      expression('Air Temperature ('*Celsius*')'))+
   scale_x_datetime(limits = as.POSIXct(biomet_dates))
 
 #First we need to just convert from Kelvin to degrees C
-df$air_t_mean = ifelse(df$air_t_mean > 200,df$air_t_mean - 273.15,df$air_t_mean)
+df$TA_1_1_1 = ifelse(df$TA_1_1_1 > 200,df$TA_1_1_1 - 273.15,df$TA_1_1_1)
 
 ggplot(data = df)+
-  geom_point(aes(TIMESTAMP,air_t_mean),col='black')+
+  geom_point(aes(TIMESTAMP,TA_1_1_1),col='black')+
   scale_y_continuous(limits = c(-40,40),
                       expression('Air Temperature ('*Celsius*')'))
 ```
@@ -63,13 +84,13 @@ ggplot(data = df)+
 
 ## Limits
 ```{r, warning=FALSE}
-hist(df$air_t_mean,breaks=100)
-plot(df$TIMESTAMP,df$air_t_mean,ylim = c(-50,50));abline(h=-50, col= 'red');abline(h=50, col='red')
-air_t_mean.limits = replace(df$air_t_mean, df$air_t_mean < -50 | df$air_t_mean > 50,NA)
-hist(air_t_mean.limits,breaks=100)
-plot(air_t_mean.limits)
+hist(df$TA_1_1_1,breaks=100)
+plot(df$TIMESTAMP,df$TA_1_1_1,ylim = c(-50,50));abline(h=-50, col= 'red');abline(h=50, col='red')
+TA_1_1_1.limits = replace(df$TA_1_1_1, df$TA_1_1_1 < -50 | df$TA_1_1_1 > 50,NA)
+hist(TA_1_1_1.limits,breaks=100)
+plot(TA_1_1_1.limits)
 
-df$air_t_mean.c = air_t_mean.limits
+df$TA_1_1_1.c = TA_1_1_1.limits
 ```
 
 
@@ -77,7 +98,7 @@ df$air_t_mean.c = air_t_mean.limits
 
 ```{r,warning=FALSE}
 ggplot(data = df)+
-  geom_point(aes(TIMESTAMP,RH),col='black')+
+  geom_point(aes(TIMESTAMP,RH_1_1_1),col='black')+
   scale_y_continuous(#limits = c(20,100),
                      expression('Relative Humidity ('*percent*')'))
  scale_x_datetime(limits = as.POSIXct(biomet_dates))
@@ -86,14 +107,14 @@ ggplot(data = df)+
 
 ## Limits
 ```{r,warning=FALSE}
-RH.limits = df$RH
+RH_1_1_1.limits = df$RH_1_1_1
 
-#RH.limits = ifelse(df$RH > 0 & df$TIMESTAMP <= '2022-9-23',NA, RH.limits)
+#RH_1_1_1.limits = ifelse(df$RH_1_1_1 > 0 & df$TIMESTAMP <= '2022-9-23',NA, RH_1_1_1.limits)
 
-df$RH.c = RH.limits
+df$RH_1_1_1.c = RH_1_1_1.limits
 
 ggplot(data = df)+
-  geom_point(aes(TIMESTAMP,RH.c),col='black')+
+  geom_point(aes(TIMESTAMP,RH_1_1_1.c),col='black')+
   scale_y_continuous(limits = c(5,105),
                      expression('Relative Humidity ('*percent*')'))+
   scale_x_datetime(limits = as.POSIXct(biomet_dates))

@@ -1,5 +1,5 @@
 ---
-title: "YK Burned File Merging"
+title: "YK Unburned File Merging"
 author: "Dani Trangmoe"
 date: "`r Sys.Date()`"
 output:
@@ -30,7 +30,7 @@ library(dplyr)
 
 
 #load in the full output flux data ##################
-fp = 'C:/Users/klynoe/Documents/sites/yk/ch4'
+fp = 'C:/Users/klynoe/Documents/YKD/unburned/eddypro'
 files = list.files(path = fp,pattern = '*full_output.+csv$',recursive = T,full.names = T)
 
 #load the headers and data into their own lists
@@ -94,13 +94,13 @@ ggplot(data = df_ch4)+
 ```
 
 
-# No CH4 Flux Data
+# co2 Flux Data
 
 ```{r}
 
 
 #load in the full output flux data ##################
-fp = 'C:/Users/dtrangmoe/Documents/sites/yk/no_ch4'
+fp = 'C:/Users/klynoe/Documents/YKD/unburned/eddypro'
 files = list.files(path = fp,pattern = '*full_output.+csv$',recursive = T,full.names = T)
 
 #load the headers and data into their own lists
@@ -215,18 +215,19 @@ df <- df[, !names(df) %in% ch4_columns]
 
 summary(df$ts)
 
-df = subset(df, select = df_cols_to_keep)
+
 
 ## check for duplicates
 df = df[!duplicated(df$ts),]
 
+df[is.na(df)] <- -9999
 
 ```
 
 #Save
 ```{r}
 
-write.csv(df, 'C:/Users/dtrangmoe/Documents/sites/yk/ykburned_fluxes_2024_2025_merged.csv',row.names = F)
+write.csv(df, 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykburned_fluxes_2024_2025_merged.csv',row.names = F)
 
 ```
 
@@ -239,7 +240,7 @@ write.csv(df, 'C:/Users/dtrangmoe/Documents/sites/yk/ykburned_fluxes_2024_2025_m
 rm(list = ls())
 
 #load in the full output flux data ##################
-fp = 'C:/Users/dtrangmoe/Documents/sites/yk/biomet/ch4'
+fp = 'C:/Users/klynoe/Documents/YKD/unburned/biomet'
 files = list.files(path = fp,pattern = '*biomet.+csv$',recursive = T,full.names = T)
 
 #load the headers and data into their own lists
@@ -296,13 +297,15 @@ for (i in 4:length(df_met)){
 
 summary(df_met)
 
+df_met[is.na(df_met)] <- -9999
+
 ```
 
 
 #Save
 ```{r}
 
-write.csv(df_met, 'C:/Users/dtrangmoe/Documents/sites/yk/ykburned_biomet_2024_2025_merged.csv',row.names = F)
+write.csv(df_met, 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_merged.csv',row.names = F)
 
 ```
 
