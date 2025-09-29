@@ -8,7 +8,7 @@ library(zoo)
 setwd('C:/Users/klynoe/Documents/YKD/unburned')
 
 #read in the full dataset
-era = fread('C:/Users/klynoe/Documents/YKD/unburned/ERA5hourly_2022_2025_YKD.csv')
+era = fread('C:/Users/klynoe/Documents/YKD/unburned/era5/ERA5hourly_2022_2025_YKD.csv')
 
 #make more friendly names
 era = era[,c('dewpoint_temperature_2m', 'temperature_2m', 'soil_temperature_level_1','soil_temperature_level_2',
@@ -97,5 +97,5 @@ eram <- select(eram,!c('dewpoint_temperature_2m', 'temperature_2m', 'soil_temper
                        'surface_latent_heat_flux_hourly','surface_sensible_heat_flux_hourly', 'relative_humidity', 'wind_speed'))
 
 #resave off for comparison
-write.csv(x = eram,file = 'C:/Users/klynoe/Documents/YKD/unburned/ERA5hourly_2022_2025_YKD.csv',row.names = F)
+write.csv(x = eram,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ERA5hourly_2022_2025_YKD_config.csv',row.names = F)
 
