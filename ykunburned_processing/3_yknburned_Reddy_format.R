@@ -2,10 +2,10 @@ rm(list = ls())
 
 library(data.table)
 Sys.setenv(TZ='UTC')
-setwd('C:/Users/karndt.WHRC/Desktop/sites/YKD/Ameriflux YK/unburned/') #use this to set your directory
+setwd('C:/Users/klynoe/Documents/YKD/unburned/') #use this to set your directory
 
 #Prep for Reddy for an initial gap filling
-dat = fread('./ykd_unburned_2019_2024_gf.csv',fill = T)
+dat = fread('./R_outputs/ykd_unburned_2024_2025_gf.csv',fill = T)
 
 #time variables #########################################################
 dat$ts = as.POSIXct(dat$ts)
@@ -25,10 +25,10 @@ reddy = data.frame(Year,DoY,Hour,
                    dat$ch4,
                    dat$H.c,
                    dat$LE.c,
-                   dat$`u*`,
+                   dat$`u.`,
                    dat$rad.eramod,
                    dat$airt.eramod,
-                   dat$TS_2_1_1.c,
+                   dat$tsoil.eramod,                    #TS_2_1_1.c no soil data from 2024/2025!
                    dat$rh.eramod)
 names(reddy) = c('Year','DoY','Hour','NEE','CH4','H','LE','Ustar','Rg','Tair','Tsoil','RH')
 
@@ -53,4 +53,4 @@ reddy2[1,2] = '--'
 
 reddy2 = reddy2[complete.cases(reddy2$Year),]
 
-write.table(x = reddy2,file = './reddy_ykdub.txt',row.names = F,sep = '\t',quote = F,na = '-9999')
+write.table(x = reddy2,file = './R_outputs/reddy_ykdub.txt',row.names = F,sep = '\t',quote = F,na = '-9999')

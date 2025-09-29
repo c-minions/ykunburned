@@ -160,7 +160,15 @@ ggplot(data = all,aes(st2,TS_2_1_1.c))+
   geom_smooth(method = 'lm')+
   geom_abline(slope = 1,intercept = 0,col='red',lty=2)
 ```
+#swc
 
+```{r}
+#since all soilsensors (hydaprobes) were broken for 2024/2025 - ONLY era5 data was used
+all$swc.eramod = all$vwc2
+
+
+
+```
 
 #Rg
 ```{r}
@@ -328,7 +336,7 @@ plot_grid(ta,rh,vpd,st,sw,ws,le,h,swc)
 
 #reduce down to churchill size and add to final data set
 ```{r}
-eras = all[,c('date','rh.eramod','airt.eramod','ws.eramod','rad.eramod','tsoil.eramod','le.eramod','h.eramod')]
+eras = all[,c('date','rh.eramod','airt.eramod','ws.eramod','rad.eramod','tsoil.eramod','swc.eramod','le.eramod','h.eramod')]
 
 df = df[!duplicated(df$date),]
 df = merge(df,eras,by = 'date',all.x = T)

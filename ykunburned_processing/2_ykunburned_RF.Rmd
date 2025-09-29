@@ -8,7 +8,7 @@ date: "2023-2-5"
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE,dev = 'png')
-knitr::opts_knit$set(root.dir = 'C:/Users/karndt.WHRC/Desktop/sites/YKD/Ameriflux YK/unburned/') #use this to set your directory
+knitr::opts_knit$set(root.dir = 'C:/Users/klynoe/Documents/YKD/unburned') #use this to set your directory
 ```
 
 
@@ -24,15 +24,27 @@ library(Boruta)
 Sys.setenv(TZ='UTC')
 ```
 
+#for som reason the file has duplicates (.x,.y) - below lines is to get rid of them
+
+```{r}
+
+# For duplicate columns (".x"/".y"), keep the .x version and drop .y
+cf <- cf %>%
+  rename_with(~ gsub("\\.x$", "", .x)) %>%   # strip .x suffix
+  select(-ends_with(".y"))                   # drop .y versions
+
+
+
+```
 Load in data
 ```{r,error=FALSE,warning=FALSE}
-cf = fread('./ykd_unburned_2019_2024_era.csv')
+cf = fread('./R_outputs/ykd_unburned_2019_2024_era.csv')
 cf = cf[complete.cases(cf$airt.eramod),]
 
 #create a sub data frame of the variables you want for a neural network
 ncf = data.frame(cf$date,cf$co2_flux.c,cf$ch4_flux.c,
                  cf$airt.eramod,cf$rh.eramod,cf$rad.eramod,
-                 cf$ws.eramod,cf$tsoil.eramod,cf$SWC_1_1_1.c,
+                 cf$ws.eramod,cf$tsoil.eramod,cf$swc.eramod,     #cf$SWC_1_1_1.c - era5 is used for 2024/2025
                  cf$h.eramod,cf$le.eramod)
 
 #rename for easier names
@@ -92,9 +104,9 @@ Examine variable importance
 set.seed(123)
 cc = ncf[complete.cases(ncf$nee),]
 
-#boruta = Boruta(nee ~ tair + rh + rg + ws + tsoil + swc + vpd + le + h,data = cc,doTrace = 2,maxRuns = 100)
+boruta = Boruta(nee ~ tair + rh + rg + ws + tsoil + swc + vpd + le + h,data = cc,doTrace = 2,maxRuns = 100)
 
-#plot(boruta,las = 2)
+plot(boruta,las = 2)
 ```
 
 
@@ -155,8 +167,8 @@ Examine variable importance
 set.seed(123)
 cc = ncf[complete.cases(ncf$fch4),]
 
-#boruta = Boruta(fch4 ~ tair + rh + rg + ws + tsoil + swc + vpd + le + h,data = cc,doTrace = 2,maxRuns = 100)
-#plot(boruta,las = 2)
+boruta = Boruta(fch4 ~ tair + rh + rg + ws + tsoil + swc + vpd + le + h,data = cc,doTrace = 2,maxRuns = 100)
+plot(boruta,las = 2)
 ```
 
 try random forest for CH4
@@ -228,5 +240,5 @@ plot_grid(yk2nee,yk2ch4)
 
 save off the data
 ```{r,error=FALSE,warning=FALSE}
-write.csv(x = cf,file = "./ykd_unburned_2019_2024_gf.csv",row.names = F)
+write.csv(x = cf,file = "./R_outputs/ykd_unburned_2024_2025_gf.csv",row.names = F)
 ```
