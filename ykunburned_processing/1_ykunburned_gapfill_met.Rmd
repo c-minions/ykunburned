@@ -23,22 +23,67 @@ setwd('C:/Users/klynoe/Documents/YKD/unburned/')
 
 Load Data
 ```{r}
+#c19 = fread(input = "./YKD_UB_met_flux_clean_2019_Ameriflux.csv")
+#c20 = fread(input = "./YKD_UB_met_flux_clean_2020_Ameriflux.csv")
+#c21 = fread(input = "./YKD_UB_met_flux_clean_2021_Ameriflux.csv")             
+#c22 = fread(input = "./YKD_UB_met_flux_clean_2022_Ameriflux.csv")
+#c23 = fread(input = "./YKD_UB_met_flux_clean_2023.csv", sep = ",")            
+#c24 = fread(input = "./YKD_UB_met_flux_clean_202408.csv")
 
-#c24 = fread(input = "./YKDUnburned_Cleaned_Met_Flux_2023_Ameriflux.csv")
-#c25 = fread(input = "./YKDUnburned_Cleaned_Met_Flux_2024_Ameriflux.csv")
+df = fread(input = "./R_outputs/ykunburned_met_fluxes_2019_2025_ockham.csv")
 #c24$datetime = as.character(c24$datetime)
+#c23$ts<- as.POSIXct(c23$ts, tz = "UTC", format = "%Y-%m-%d %H:%M")
 
-#df = rbind(c24,c25,fill=T)
-df = fread(input = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_met_fluxes_2024_2025_cleaned.csv')
+#df = rbind(c19, c20, c21, c22, c23, c24,c25,fill=T)
+#df = fread(input = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_met_fluxes_2024_2025_cleaned.csv')
 
-df$TIMESTAMP<- as.POSIXct(df$ts, tz = "UTC", format = "%Y-%m-%d %H:%M")
-#check timestamp
+#df = rbind(ca,c25, fill=T)
+
+# List of datasets
+#datasets <- list(c19, c20, c21, c22,c23, c24, c25)
+
+# Remove duplicate columns (if any) in each dataset
+#datasets <- lapply(datasets, function(df) df[, !duplicated(names(df)), with = FALSE])
+
+# Merge all datasets
+#df <- rbindlist(datasets, fill = TRUE)
+
+# Create TIMESTAMP column: round/truncate to minutes
+#df$TIMESTAMP <- as.POSIXct(format(df$ts, "%Y-%m-%d %H:%M"), tz = "UTC")
+
+
+names(df) <- trimws(names(df))
+
+
+library(data.table)
+
+# Ensure df is a data.table
+setDT(df)
+
+# Create ts column from your timestamp
+df$ts <- as.POSIXct(df$TIMESTAMP, tz = "UTC", format = "%Y-%m-%d %H:%M:%S")
+
+# Replace -9999 with NA in all numeric columns
+num_cols <- names(df)[sapply(df, is.numeric)]
+for (col in num_cols) {
+  df[get(col) == -9999, (col) := NA]
+}
+
+
+str(df$ts)
+
+
+
+
 ggplot(data = df)+
-  geom_point(aes(ts,SWIN_1_1_1))+
-  scale_x_datetime(limits = as.POSIXct(c("2024-09-01","2025-09-01")))
+  geom_point(aes(ts,SWIN_1_1_1.c))+
+  scale_x_datetime(limits = as.POSIXct(c("2019-09-01","2025-09-01")))
 
 #remove duplicated timestamp rows
 df = df[!duplicated(df$ts),]
+names(df)[names(df) == "RN_1_1_1"] <- "RN_1_1_1.c"
+
+
 ```
 
 
@@ -46,7 +91,7 @@ gap fill short gaps in the met data first
 ```{r}
 gap = 3
 
-df$TA_1_1_1.c = ifelse(df$ts < as.POSIXct('2024-09-01 00:00'),df$TA_1_1_1,df$TA_1_1_1.c)
+#df$TA_1_1_1.c = ifelse(df$ts < as.POSIXct('2019-09-01 00:00'),df$TA_1_1_1,df$TA_1_1_1.c)
 
 #energy fluxes ###########################
 df$SHF_1_1_1.c = na.spline(df$SHF_1_1_1.c,maxgap = gap)
@@ -54,7 +99,14 @@ df$SHF_2_1_1.c = na.spline(df$SHF_2_1_1.c,maxgap = gap)
 df$SHF_3_1_1.c = na.spline(df$SHF_3_1_1.c,maxgap = gap)
 
 #meteorology and weather #################################
-df$TA_1_1_1.c  = na.spline(df$TA_1_1_1.c-273.15,maxgap = gap)
+
+#df$TA_1_1_1.c = if_else(is.na(df$TA_1_1_1.c),df$TA_1_1_1, df$TA_1_1_1.c)
+df$TA_1_1_1.c = ifelse(df$TA_1_1_1.c > 200,
+                        df$TA_1_1_1.c - 273.15,
+                        df$TA_1_1_1.c)
+
+df$TA_1_1_1.c = na.spline(df$TA_1_1_1.c, maxgap = gap)
+
 df$RH_1_1_1.c  = na.spline(df$RH_1_1_1.c,maxgap = gap)
 
 #Radiation #####################################
@@ -71,14 +123,14 @@ df$ALB_1_1_1.c = na.spline(df$ALB_1_1_1.c,maxgap = gap)
 
 #Soil factors ###################################
 #all swc in %
-df$SWC_1_1_1.c = na.spline(df$SWC_1_1_1.c*100,maxgap = gap)
-df$SWC_2_1_1.c = na.spline(df$SWC_2_1_1.c*100,maxgap = gap)
-df$SWC_3_1_1.c = na.spline(df$SWC_3_1_1.c*100,maxgap = gap)
+df$SWC_1_1_1.c = na.spline(df$SWC_1_1_1.c,maxgap = gap)#*100 make sure units are not already in %!
+df$SWC_2_1_1.c = na.spline(df$SWC_2_1_1.c,maxgap = gap)#*100
+df$SWC_3_1_1.c = na.spline(df$SWC_3_1_1.c,maxgap = gap)#*100
 
 #all soil temps deg C
-df$TS_1_1_1.c = na.spline(df$TS_1_1_1.c-273.15,maxgap = gap)
-df$TS_2_1_1.c = na.spline(df$TS_2_1_1.c-273.15,maxgap = gap)
-df$TS_3_1_1.c = na.spline(df$TS_3_1_1.c-273.15,maxgap = gap)
+df$TS_1_1_1.c = na.spline(df$TS_1_1_1.c,maxgap = gap)#-273.15 make sure units are not already i C!
+df$TS_2_1_1.c = na.spline(df$TS_2_1_1.c,maxgap = gap)#-273.15
+df$TS_3_1_1.c = na.spline(df$TS_3_1_1.c,maxgap = gap)#-273.15
 ```
 
 
@@ -88,7 +140,7 @@ df$TS_3_1_1.c = na.spline(df$TS_3_1_1.c-273.15,maxgap = gap)
 
 Add ERA5 data
 ```{r}
-era = fread('./R_outputs/ERA5hourly_2022_2025_YKD_config.csv')
+era = fread('./R_outputs/ERA5hourly_2019_2025_YKD_config.csv')
 
 df$date = df$ts
 
@@ -132,6 +184,12 @@ ggplot(data = all,aes(airt,TA_1_1_1.c))+theme_bw()+
   geom_point()+
   geom_smooth(method = 'lm')+
   geom_abline(slope = 1,intercept = 0,col='red',lty=2)
+
+#ggplot(data = all)+
+ # geom_point(aes(date,airt,col='ERA5'))+
+  #geom_point(aes(date,all$TA_1_1_1.c,col='Site'))+
+  #scale_x_datetime(limits = as.POSIXct(c("2023-01-01","2024-01-01")))
+
 ```
 
 
@@ -148,7 +206,7 @@ soilt.mod = lm(formula = all$TS_2_1_1.c ~ all$st2)
 all$tsoil.eramod = all$st2*soilt.mod$coefficients[2] + soilt.mod$coefficients[1]
 
 #since all soilsensors (hydaprobes) were broken for 2024/2025 - ONLY era5 data was used
-all$tsoil.eramod = all$st2
+#all$tsoil.eramod = all$st2
 
 ggplot(data = all)+
   geom_point(aes(date,st2,col='ERA5'))+
@@ -341,7 +399,7 @@ eras = all[,c('date','rh.eramod','airt.eramod','ws.eramod','rad.eramod','tsoil.e
 df = df[!duplicated(df$date),]
 df = merge(df,eras,by = 'date',all.x = T)
 
-write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykd_unburned_2019_2024_era.csv',row.names = F)
+write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykd_unburned_2019_2025_era.csv',row.names = F)
 ```
 
 

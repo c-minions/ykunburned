@@ -2,13 +2,13 @@ rm(list = ls())
 
 library(data.table)
 library(ggplot2)
-setwd('C:/Users/karndt.WHRC/Desktop/sites/YKD/Ameriflux YK/unburned/') #use this to set your directory
+setwd("C:/Users/klynoe/Documents/YKD/unburned/R_outputs/") #use this to set your directory
 
 Sys.setenv(TZ='UTC')
 
 #read the ungapfilled data
-dat = fread('./ykd_unburned_2019_2024_gf.csv')
-
+dat = fread('./ykd_unburned_2019_2025_gf.csv')
+dat$ts = ymd_hm(as.character(dat$ts), tz = "UTC")
 #read in the gapfilling output
 gfh  = fread('./data/ykdub-Results_data.txt',header = T,nrows = 0)
 gf   = fread('./data/ykdub-Results_data.txt',header = F,skip  = 2,na.strings = c('-9999','-10000','-9.9990e+03'))
@@ -65,4 +65,4 @@ dat = subset(dat,dat$dup == 'FALSE')
 
 summary(dat$ts)
 
-write.csv(x = dat,file = './ykd_unburned_gapfilled_clean_2019_2024.csv',row.names = F)
+write.csv(x = dat,file = './ykd_unburned_gapfilled_clean_2019_2025.csv',row.names = F)

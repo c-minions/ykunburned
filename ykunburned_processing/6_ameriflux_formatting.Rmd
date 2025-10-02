@@ -7,7 +7,7 @@ output: html_document
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
-knitr::opts_knit$set(root.dir = 'C:/Users/karndt.WHRC/Desktop/sites/YKD/Ameriflux YK/unburned/') #use this to set your directory
+knitr::opts_knit$set(root.dir = 'C:/Users/klynoe/Documents/YKD/unburned/') #use this to set your directory
 ```
 
 Libraries
@@ -22,7 +22,7 @@ Sys.setenv(TZ = 'UTC')
 
 Load Data
 ```{r}
-df = fread(input = "./ykd_unburned_gapfilled_clean_2019_2024.csv")
+df = fread(input = "./R_outputs/ykd_unburned_gapfilled_clean_2019_2025.csv")
 ```
 
 Format the time stamps at start and end
@@ -69,16 +69,16 @@ CH4_MIXING_RATIO = ifelse(df$ch4_mixing_ratio<0,NA,df$ch4_mixing_ratio*1000)
 #Gas Fluxes ######################
 #CO2 flux is umol m-2 s-1
 FC   = df$co2_flux.c
-FC_F = ifelse(is.na(df$co2_flux.c),df$rfnee,df$co2_flux.c)
+#FC_F = ifelse(is.na(df$co2_flux.c),df$rfnee,df$co2_flux.c)
 FCH4 = df$ch4_flux.c*1000
-FCH4_F = ifelse(is.na(df$ch4_flux.c),df$rfch4,df$ch4_flux.c)*1000
+#FCH4_F = ifelse(is.na(df$ch4_flux.c),df$rfch4,df$ch4_flux.c)*1000
 FH2O = df$h2o_flux
 
-#GPP_F   = df$GPP_f
-GPP     = ifelse(is.na(df$co2_flux.c),NA,df$GPP_f)
 GPP_F   = df$GPP_f
-#RECO_F  = df$Reco
-RECO     = ifelse(is.na(df$co2_flux.c),NA,df$Reco)
+#GPP     = ifelse(is.na(df$co2_flux.c),NA,df$GPP_f)
+GPP_F   = df$GPP_f
+RECO_F  = df$Reco
+#RECO     = ifelse(is.na(df$co2_flux.c),NA,df$Reco)
 RECO_F = df$Reco
 
 #energy fluxes ###########################
@@ -130,7 +130,7 @@ U_SIGMA = sqrt(df$u_var)
 V_SIGMA = sqrt(df$v_var)
 W_SIGMA = sqrt(df$w_var)
 
-USTAR = df$`u*`
+USTAR = df$`U*`#made it capitol
 
 WD     = df$wind_dir
 WS     = df$wind_speed
@@ -240,10 +240,10 @@ plot(TAU_SSITC_TEST)
 ```{r}
 US_YK2 = data.frame(TIMESTAMP_START,TIMESTAMP_END,
   CO2,CH4,H2O
-,CO2_MIXING_RATIO,CH4_MIXING_RATIO
+,#CO2_MIXING_RATIO,CH4_MIXING_RATIO
 #,CO2_SIGMA,CH4_SIGMA ,H2O_SIGMA 
 ,FC,FCH4,FH2O
-,FC_F,FCH4_F,GPP,GPP_F,RECO_F,RECO
+,#FC_F,FCH4_F,GPP,GPP_F,RECO_F,RECO
 ,G_1_1_1,G_2_1_1,G_3_1_1
 ,H
 ,LE
@@ -270,7 +270,6 @@ US_YK2 = data.frame(TIMESTAMP_START,TIMESTAMP_END,
 ,FC_SSITC_TEST,FCH4_SSITC_TEST,H_SSITC_TEST,LE_SSITC_TEST,TAU_SSITC_TEST)
 ```
 
-
 ```{r}
 siteID = "US-YK2"
 resolution = 'HH'
@@ -281,5 +280,101 @@ filename = paste(siteID,resolution,tsstart,tsend,sep = '_')
 filename = paste("./",filename,".csv",sep = "")
 
 write.csv(x = US_YK2,file = filename,row.names = F,na = "-9999",quote = F)
+```
+
+
+
+
+
+```{r}
+library(data.table)
+library(lubridate)
+
+# Ensure df is a data.table
+setDT(df)
+
+# 1. Convert ts to POSIXct
+df[, ts := as.POSIXct(ts, format="%Y-%m-%d %H:%M:%S", tz="UTC")]
+
+# 2. Replace -9999, -99999, 9999 with NA in numeric columns
+num_cols <- names(df)[sapply(df, is.numeric)]
+df[, (num_cols) := lapply(.SD, function(x) { x[x %in% c(-9999, -99999, 9999)] <- NA; x }), .SDcols = num_cols]
+
+# 3. Cut data from 2024-08-31
+cutoff <- as.POSIXct("2024-08-31 00:00", tz = "UTC")
+df_cut <- df[ts >= cutoff]
+
+# 4. Column mapping
+col_map <- c(
+  co2_flux.c        = "FC",
+  ch4_flux.c        = "FCH4",
+  h2o_flux          = "FH2O",
+  GPP_f.x           = "GPP_F",
+  Reco.x            = "RECO",
+  SHF_1_1_1.c       = "G_1_1_1",
+  SHF_2_1_1.c       = "G_2_1_1",
+  SHF_3_1_1.c       = "G_3_1_1",
+  H.c               = "H",
+  LE.c              = "LE",
+  air_pressure      = "PA",
+  RH_1_1_1.c        = "RH",
+  sonic_temperature = "T_SONIC",
+  TA_1_1_1.c        = "TA",
+  SVP               = "VPD",
+  P_RAIN_1_1_1      = "P",
+  ALB_1_1_1.c       = "ALB",
+  LWIN_1_1_1.c      = "LW_IN",
+  LWOUT_1_1_1.c     = "LW_OUT",
+  SWIN_1_1_1.c      = "SW_IN",
+  SWOUT_1_1_1.c     = "SW_OUT",
+  RN_1_1_1.c        = "NETRAD",
+  PPFD_1_1_1.c      = "PPFD_IN",
+  SWC_1_1_1.c       = "SWC_1_1_1",
+  SWC_2_1_1.c       = "SWC_2_1_1",
+  SWC_3_1_1.c       = "SWC_3_1_1",
+  TS_1_1_1.c        = "TS_1_1_1",
+  TS_2_1_1.c        = "TS_2_1_1",
+  TS_3_1_1.c        = "TS_3_1_1",
+  TAU               = "TAU",
+  `U*`              = "USTAR",
+  WD                = "WD",
+  wind_speed        = "WS"
+)
+
+# 5. Keep only columns that exist in df_cut and are in col_map
+cols_exist <- intersect(names(col_map), names(df_cut))
+US_YK2 <- df_cut[, c("ts", cols_exist), with = FALSE]
+
+# 6. Rename columns according to col_map
+setnames(US_YK2, old = cols_exist, new = col_map[cols_exist])
+
+# 7. Add TIMESTAMP_START and TIMESTAMP_END from ts
+#    Assuming half-hourly data; change minutes if needed
+US_YK2[, TIMESTAMP_START := ts]
+US_YK2[, TIMESTAMP_END   := ts + minutes(30)]  # Use minutes(60) for hourly
+
+# 8. Ensure ts is first column, TIMESTAMP_START/END next
+setcolorder(US_YK2, c("ts", "TIMESTAMP_START", "TIMESTAMP_END", setdiff(names(US_YK2), c("ts","TIMESTAMP_START","TIMESTAMP_END"))))
+
+# 9. Check
+head(US_YK2)
+str(US_YK2)
+
+# 10. Save CSV with ts as first column
+siteID <- "US-YK2"
+resolution <- "HH"
+tsstart <- format(min(US_YK2$ts), "%Y%m%d%H%M")
+tsend   <- format(max(US_YK2$ts), "%Y%m%d%H%M")
+
+filename <- paste0("./", siteID, "_", resolution, "_", tsstart, "_", tsend, ".csv")
+
+write.csv(
+  x = US_YK2,
+  file = filename,
+  row.names = FALSE,
+  na = "-9999",
+  quote = FALSE
+)
+
 ```
 

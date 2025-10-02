@@ -1,6 +1,6 @@
 rm(list = ls())
 library(REddyProc)
-setwd('C:/Users/karndt.WHRC/Desktop/sites/YKD/Ameriflux YK/unburned/') #use this to set your directory
+setwd('C:/Users/klynoe/Documents/YKD/unburned/R_outputs') #use this to set your directory
 
 #help("REddyProc-package")
 
@@ -43,6 +43,7 @@ setwd('C:/Users/karndt.WHRC/Desktop/sites/YKD/Ameriflux YK/unburned/') #use this
   EddyProc.C$sMDSGapFill('H',     FillAll=F) #Fill only the gaps for H'
   EddyProc.C$sMDSGapFill('LE',    FillAll=F) #Fill only the gaps for 'LE'
   EddyProc.C$sMDSGapFill('NEE',   FillAll=T) #Fill all values to estimate flux uncertainties
+  
   EddyProc.C$sMDSGapFill('CH4',   FillAll=T)  #Fill all values to estimate flux uncertainties
   
   #+++ Example plots of filled data to screen or to directory \plots
