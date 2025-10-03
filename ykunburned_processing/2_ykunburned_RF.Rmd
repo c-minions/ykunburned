@@ -44,7 +44,7 @@ library(dplyr)
 ```
 Load in data
 ```{r,error=FALSE,warning=FALSE}
-cf = fread('./R_outputs/ykd_unburned_2019_2025_era.csv')
+cf = fread('./R_outputs/ykd_unburned_2019_2025_era_2.csv')
 cf = cf[complete.cases(cf$airt.eramod),]
 #cf$co2_flux.c = as.numeric(cf$co2_flux.c)
 
@@ -248,5 +248,5 @@ plot_grid(yk2nee,yk2ch4)
 
 save off the data
 ```{r,error=FALSE,warning=FALSE}
-write.csv(x = cf,file = "./R_outputs/ykd_unburned_2019_2025_gf.csv",row.names = F)
+write.csv(x = cf,file = "./R_outputs/ykd_unburned_2019_2025_gf_2.csv",row.names = F)
 ```

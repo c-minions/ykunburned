@@ -5,7 +5,7 @@ Sys.setenv(TZ='UTC')
 setwd('C:/Users/klynoe/Documents/YKD/unburned/') #use this to set your directory
 
 #Prep for Reddy for an initial gap filling
-dat = fread('./R_outputs/ykd_unburned_2019_2025_gf.csv',fill = T)
+dat = fread('./R_outputs/ykd_unburned_2019_2025_gf_2.csv',fill = T)
 
 #time variables #########################################################
 dat$ts = as.POSIXct(dat$ts)
@@ -25,7 +25,7 @@ reddy = data.frame(Year,DoY,Hour,
                    dat$ch4,
                    dat$H.c,
                    dat$LE.c,
-                   dat$`U*`,
+                   dat$USTAR,       #changed from`U* since it does not exist in current df - check whic U star to use`
                    dat$rad.eramod,
                    dat$airt.eramod,
                    dat$tsoil.eramod,                    #TS_2_1_1.c no soil data from 2024/2025!
@@ -53,4 +53,4 @@ reddy2[1,2] = '--'
 
 reddy2 = reddy2[complete.cases(reddy2$Year),]
 
-write.table(x = reddy2,file = './R_outputs/reddy_ykdub.txt',row.names = F,sep = '\t',quote = F,na = '-9999')
+write.table(x = reddy2,file = './R_outputs/reddy_ykdub_2.txt',row.names = F,sep = '\t',quote = F,na = '-9999')

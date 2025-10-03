@@ -5,7 +5,7 @@ setwd('C:/Users/klynoe/Documents/YKD/unburned/R_outputs') #use this to set your 
 #help("REddyProc-package")
 
   #+++ Load data with one header and one unit row from (tab-delimited) text file
-    EddyData.F <- fLoadTXTIntoDataframe('./reddy_ykdub.txt')
+    EddyData.F <- fLoadTXTIntoDataframe('./reddy_ykdub_2.txt')
   # note: use \code{fFilterAttr} to subset rows while keeping the units attributes
   
     #subset out problematic repeat rows
@@ -126,5 +126,5 @@ setwd('C:/Users/klynoe/Documents/YKD/unburned/R_outputs') #use this to set your 
   CombinedDataAmeriflux.F$TIMESTAMP_END <- POSIXctToBerkeleyJulianDate( EddyProc.C$sExportData()[[1]] )
   head(tmp <- BerkeleyJulianDateToPOSIXct( CombinedDataAmeriflux.F$TIMESTAMP_END ))
   #colnames(tmp <- renameVariablesInDataframe(CombinedData.F, getAmerifluxToBGC05VariableNameMapping() ))
-  fWriteDataframeToFile(CombinedData.F, 'ykdub-Results_data.txt', 'data')
+  fWriteDataframeToFile(CombinedData.F, 'ykdub-Results_data_2.txt', 'data')
   

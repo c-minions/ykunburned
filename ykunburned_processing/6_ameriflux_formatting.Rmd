@@ -22,7 +22,9 @@ Sys.setenv(TZ = 'UTC')
 
 Load Data
 ```{r}
-df = fread(input = "./R_outputs/ykd_unburned_gapfilled_clean_2019_2025.csv")
+df = fread(input = "./R_outputs/ykd_unburned_gapfilled_clean_2019_2025_3.csv")
+names(df) <- gsub("\\.x$|\\.y$", "", names(df))
+
 ```
 
 Format the time stamps at start and end
@@ -62,23 +64,23 @@ CH4_MIXING_RATIO = ifelse(df$ch4_mixing_ratio<0,NA,df$ch4_mixing_ratio*1000)
 #H2O mole fraction and H2O mixing ratio are identical
 
 #standard deviation of co2 wet fraction. (Standard deviation is sqrt of the variance)
-# CO2_SIGMA = sqrt(df$co2_var)
-# CH4_SIGMA = sqrt(df$ch4_var*1000)
-# H2O_SIGMA = sqrt(df$h2o_var)
+ CO2_SIGMA = sqrt(df$co2_var)
+ CH4_SIGMA = sqrt(df$ch4_var*1000)
+ H2O_SIGMA = sqrt(df$h2o_var)
 
 #Gas Fluxes ######################
 #CO2 flux is umol m-2 s-1
 FC   = df$co2_flux.c
-#FC_F = ifelse(is.na(df$co2_flux.c),df$rfnee,df$co2_flux.c)
+FC_F = ifelse(is.na(df$co2_flux.c),df$rfnee,df$co2_flux.c)
 FCH4 = df$ch4_flux.c*1000
-#FCH4_F = ifelse(is.na(df$ch4_flux.c),df$rfch4,df$ch4_flux.c)*1000
+FCH4_F = ifelse(is.na(df$ch4_flux.c),df$rfch4,df$ch4_flux.c)*1000
 FH2O = df$h2o_flux
 
 GPP_F   = df$GPP_f
-#GPP     = ifelse(is.na(df$co2_flux.c),NA,df$GPP_f)
+GPP     = ifelse(is.na(df$co2_flux.c),NA,df$GPP_f)
 GPP_F   = df$GPP_f
 RECO_F  = df$Reco
-#RECO     = ifelse(is.na(df$co2_flux.c),NA,df$Reco)
+RECO     = ifelse(is.na(df$co2_flux.c),NA,df$Reco)
 RECO_F = df$Reco
 
 #energy fluxes ###########################
@@ -130,7 +132,7 @@ U_SIGMA = sqrt(df$u_var)
 V_SIGMA = sqrt(df$v_var)
 W_SIGMA = sqrt(df$w_var)
 
-USTAR = df$`U*`#made it capitol
+USTAR = df$`u.`#made it capitol
 
 WD     = df$wind_dir
 WS     = df$wind_speed
@@ -240,10 +242,10 @@ plot(TAU_SSITC_TEST)
 ```{r}
 US_YK2 = data.frame(TIMESTAMP_START,TIMESTAMP_END,
   CO2,CH4,H2O
-,#CO2_MIXING_RATIO,CH4_MIXING_RATIO
-#,CO2_SIGMA,CH4_SIGMA ,H2O_SIGMA 
+,CO2_MIXING_RATIO,CH4_MIXING_RATIO
+,CO2_SIGMA,CH4_SIGMA ,H2O_SIGMA 
 ,FC,FCH4,FH2O
-,#FC_F,FCH4_F,GPP,GPP_F,RECO_F,RECO
+,FC_F,FCH4_F,GPP,GPP_F,RECO_F,RECO
 ,G_1_1_1,G_2_1_1,G_3_1_1
 ,H
 ,LE
@@ -260,13 +262,13 @@ US_YK2 = data.frame(TIMESTAMP_START,TIMESTAMP_END,
 ,SW_OUT
 ,NETRAD
 ,PPFD_IN
-,SWC_1_1_1
-,SWC_2_1_1
-,SWC_3_1_1
-,TS_1_1_1
-,TS_2_1_1
-,TS_3_1_1
-,MO_LENGTH,ZL,TAU,U_SIGMA,V_SIGMA,W_SIGMA,USTAR,WD,WS,WS_MAX
+#,SWC_1_1_1
+#,SWC_2_1_1
+#,SWC_3_1_1
+#,TS_1_1_1
+#,TS_2_1_1
+#,TS_3_1_1
+,MO_LENGTH,TAU,U_SIGMA,V_SIGMA,W_SIGMA,USTAR,WD,WS,WS_MAX    #ZL,
 ,FC_SSITC_TEST,FCH4_SSITC_TEST,H_SSITC_TEST,LE_SSITC_TEST,TAU_SSITC_TEST)
 ```
 

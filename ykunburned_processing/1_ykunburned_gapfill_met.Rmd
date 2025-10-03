@@ -30,7 +30,7 @@ Load Data
 #c23 = fread(input = "./YKD_UB_met_flux_clean_2023.csv", sep = ",")            
 #c24 = fread(input = "./YKD_UB_met_flux_clean_202408.csv")
 
-df = fread(input = "./R_outputs/ykunburned_met_fluxes_2019_2025_ockham.csv")
+df = fread(input = "./R_outputs/ykunburned_met_fluxes_2019_2025_last.csv")
 #c24$datetime = as.character(c24$datetime)
 #c23$ts<- as.POSIXct(c23$ts, tz = "UTC", format = "%Y-%m-%d %H:%M")
 
@@ -399,7 +399,7 @@ eras = all[,c('date','rh.eramod','airt.eramod','ws.eramod','rad.eramod','tsoil.e
 df = df[!duplicated(df$date),]
 df = merge(df,eras,by = 'date',all.x = T)
 
-write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykd_unburned_2019_2025_era.csv',row.names = F)
+write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykd_unburned_2019_2025_era_2.csv',row.names = F)
 ```
 
 
