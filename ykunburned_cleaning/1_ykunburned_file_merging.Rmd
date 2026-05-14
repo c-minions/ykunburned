@@ -187,14 +187,14 @@ df$ts <- round_date(df$ts, unit = "30 minutes")
 df = df[!duplicated(df$ts),]
 #df = subset(df, ts > as.POSIXct('2024-08-31 23:30:00', tz = 'UTC'))
 
-# Check tss/Merge with complete sequence
-mindate = as.POSIXct('2024-09-01', tz = 'UTC')
+# Ensure continuous time series
+mindate = floor_date(min(df$ts), unit = 'month')
 maxdate = ceiling_date(max(df$ts), unit = 'month')
 ts_seq = seq(from = mindate, to = maxdate, by = 60*30)
-tsdf = as.data.frame(ts_seq)
-names(tsdf) = "ts"
+ts_seq = as.data.frame(ts_seq)
+names(ts_seq) = "ts"
 
-df = merge(tsdf, df, by = "ts", all.x = T)
+df = merge(ts_seq, df, by = 'ts', all.x = T)
 
 
 # Convert to numeric when applicable 
