@@ -2,311 +2,287 @@
 title: "YK Unburned File Merging"
 author: "Dani Trangmoe"
 date: "`r Sys.Date()`"
-output:
-  html_document:
-    df_print: paged
+output: html_document
 ---
 
-```{r, warning=FALSE}
+
+WARNING! This file didn't get tested with the new YK data in it's final format. I used some data to make it work as a proof of concept, but to do any final cleaning you will want to use the most up-to-date, corrected files, which means you'll probably need to adjust the input file paths and ensure you're getting good coverage
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+# Update this directory to your YK project root
+knitr::opts_knit$set(root.dir = 'C:/Users/dtrangmoe/Documents/github/ykunburned_cleaning_processing')
+```
+
+
+``` {r}
 rm(list = ls())
-Sys.setenv(TZ = "UTC")
 
 library(data.table)
+library(plyr)
 library(ggplot2)
+library(cowplot)
+library(openair)
+library(viridis)
+library(dplyr)
 library(lubridate)
 library(plotrix)
 library(signal)
 library(svMisc)
 library(zoo)
 library(stringr)
-library(plyr)
-library(dplyr)
+
+Sys.setenv(TZ = "UTC")
 ```
 
+# Merge Fluxes
 
-# CH4 Flux Data
-
+Load flux data with methane
 ```{r}
+fp_ch4 = './data/EP_full_output/ch4/'
+files_ch4 = list.files(path = fp_ch4, pattern = '*full_output.+csv$', recursive = T, full.names = T)
 
+h_ch4   = lapply(files_ch4, fread, skip = 1, nrow = 0)
+dat_ch4 = lapply(files_ch4, fread, skip = 3, header = F, na.strings = c('-9999', 'NA'))
 
-#load in the full output flux data ##################
-fp = 'C:/Users/klynoe/Documents/YKD/unburned/eddypro'
-files = list.files(path = fp,pattern = '*full_output.+csv$',recursive = T,full.names = T)
-
-#load the headers and data into their own lists
-h   = lapply(files, fread,skip = 1,nrow = 0)
-dat = lapply(files, fread,skip = 3,header = F,na.strings=c('-9999'))
-
-ls()
-
-#assign the headers to the data
-for (i in 1:length(h)) {
-  names(dat[[i]]) = names(h[[i]])
+for (i in 1:length(h_ch4)) {
+  names(dat_ch4[[i]]) = names(h_ch4[[i]])
 }
 
-#make all the lists into one dataframe
-df <- rbindlist(dat, fill = TRUE)
 
-#arrange in chronological order, chop unnecessary 2024
-df <- df[order(df$date), ]
-df <- subset(df, df$date > as.POSIXct('2024-08-31'))
+df_ch4 <- rbindlist(dat_ch4, fill = TRUE)
+df_ch4[df_ch4 == -9999] <- NA # NA Strings not working, coerce -9999s into NAs
+df_ch4$ts <- as.POSIXct(x = paste(df_ch4$date, df_ch4$time, sep = ' '), tz = 'UTC')
+df_ch4$ts <- round_date(df_ch4$ts, unit = "30 minutes")
+df_ch4 <- df_ch4[!duplicated(df_ch4$ts),]
 
-#create a timestamp from the date and time
-df$ts = as.POSIXct(x = paste(df$date,df$time,sep = ' '),tz = 'UTC')
-df = df[!duplicated(df$ts),]
+df_ch4$none_mean <- NULL # A random duplicate column that was giving me issues
 
-#Round timestamps down to the nearest half hour- to fix some months with XX:34 instead of XX:30 timestamps
-df$ts <- round_date(df$ts, unit = "30 minutes")
-
-#take the min and max date rounding to the nearest full month
-mindate = floor_date(min(df$ts),unit = 'month')
-maxdate = ceiling_date(max(df$ts),unit = 'month')
-
-#create a timestamp variable every half hour to the full months
-ts = seq(from = mindate,to = maxdate,by = 60*30)
-ts = as.data.frame(ts)
-
-#merge with the flux data frame to create NAs where data is missing
-df_ch4 = merge(ts,df,by = 'ts',all.y = T)
-
-plot(df_ch4$ts, df_ch4$ch4_flux)
-
-#coerce character values to numeric where applicable
-for (i in 4:length(df_ch4)){
-  if (is.character(df_ch4[[i]])){
-    df_ch4[[i]] <- as.numeric(df_ch4[[i]])
-  }
+# Convert to numeric when applicable 
+for (i in 2:ncol(df_ch4)){
+  if (is.character(df_ch4[[i]])){ df_ch4[[i]] <- as.numeric(df_ch4[[i]]) }
 }
-
-summary(df_ch4$ch4_flux)
-
-
-ggplot(data = df_ch4)+
-  theme_bw()+
-  geom_point(aes(ts, ch4_flux))+
-  scale_y_continuous(limits = c(-1, 1))+ 
-  scale_x_datetime(date_breaks = "1 month", date_labels = "%b %d")+
-  geom_vline(xintercept = as.POSIXct('2024-11-01'), col = "green4")+
-  geom_vline(xintercept = as.POSIXct('2025-01-01'), col = "green4")+
-  geom_vline(xintercept = as.POSIXct('2025-05-16'), col = "green4")+
-  geom_vline(xintercept = as.POSIXct('2025-07-06'), col = "green4")
 
 ```
 
-
-# co2 Flux Data
-
+Load flux data without methane
 ```{r}
+fp_no = './data/EP_full_output/no_ch4/'
+files_no = list.files(path = fp_no, pattern = '*full_output.+csv$', recursive = T, full.names = T)
 
+h_no   = lapply(files_no, fread, skip = 1, nrow = 0)
+dat_no = lapply(files_no, fread, skip = 3, header = F, na.strings = c('-9999', 'NA'))
 
-#load in the full output flux data ##################
-fp = 'C:/Users/klynoe/Documents/YKD/unburned/eddypro'
-files = list.files(path = fp,pattern = '*full_output.+csv$',recursive = T,full.names = T)
-
-#load the headers and data into their own lists
-h   = lapply(files, fread,skip = 1,nrow = 0)
-dat = lapply(files, fread,skip = 3,header = F,na.strings=c('-9999'))
-
-ls()
-
-#assign the headers to the data
-for (i in 1:length(h)) {
-  names(dat[[i]]) = names(h[[i]])
+for (i in 1:length(h_no)) {
+  names(dat_no[[i]]) = names(h_no[[i]])
 }
 
-#make all the lists into one dataframe
-df <- rbindlist(dat, fill = TRUE)
+df_both = rbindlist(dat_no, fill = TRUE)
+df_both[df_both == -9999] <- NA # NA Strings not working, coerce -9999s into NAs
+df_both$ts = as.POSIXct(x = paste(df_both$date, df_both$time, sep = ' '), tz = 'UTC')
+df_both$ts <- round_date(df_both$ts, unit = "30 minutes")
+df_both = df_both[!duplicated(df_both$ts),]
 
-#create a timestamp from the date and time
-df$ts = as.POSIXct(x = paste(df$date,df$time,sep = ' '),tz = 'UTC')
-df = df[!duplicated(df$ts),]
-
-#Round timestamps down to the nearest half hour- to fix some months with XX:34 instead of XX:30 timestamps
-df$ts <- round_date(df$ts, unit = "30 minutes")
-
-#take the min and max date rounding to the nearest full month
-mindate = floor_date(min(df$ts),unit = 'month')
-maxdate = ceiling_date(max(df$ts),unit = 'month')
-
-#create a timestamp variable every half hour to the full months
-ts = seq(from = mindate,to = maxdate,by = 60*30)
-ts = as.data.frame(ts)
-
-
-#merge with the flux data frame to create NAs where data is missing
-df_both = merge(ts,df,by = 'ts',all.x = T)
-
-#coerce character values to numeric where applicable
-for (i in 4:length(df_both)){
-  if (is.character(df_both[[i]])){
-    df_both[[i]] <- as.numeric(df_both[[i]])
-  }
+# Convert to numeric when applicable 
+for (i in 2:ncol(df_both)){
+  if (is.character(df_both[[i]])){ df_both[[i]] <- as.numeric(df_both[[i]]) }
 }
-
-summary(df_both$co2_flux)
-
-df_both <- subset(df_both, df_both$ts > as.POSIXct('2024-08-31'))
-
-ggplot(data = df_both)+
-  theme_bw()+
-  geom_point(aes(ts, co2_flux))+
-  scale_y_continuous(limits = c(-30, 30))+ 
-  scale_x_datetime(date_breaks = "1 month", date_labels = "%b %d")+
-  geom_vline(xintercept = as.POSIXct('2025-01-01'), col = "green4")+
-  geom_vline(xintercept = as.POSIXct('2025-04-01'), col = "green4")+
-  geom_vline(xintercept = as.POSIXct('2025-05-16'), col = "green4")+
-  geom_vline(xintercept = as.POSIXct('2025-07-06'), col = "green4")
 
 ```
 
-
-# Create dataframe with data coverage from both file runs
-
+Merge and reconcile
 ```{r}
+df <- full_join(df_both, df_ch4, by = 'ts', suffix = c('', '.ch4'))
 
-df = full_join(df_both, df_ch4, by = 'ts', suffix=c('', '.ch4'))
-
-
-#plot to identify gaps between datasets
-ggplot(df)+
-  geom_point(aes(ts,ch4_flux.ch4, col = 'CH4'))+
-  geom_point(aes(ts,ch4_flux, col = 'Both'))
-
-ggplot(df)+
-  geom_point(aes(ts,co2_flux, col = 'Both'))+
-  geom_point(aes(ts,co2_flux.ch4, col = 'CH4'))
-
-
-# Compare ch4 fluxes between the two datasets
-ggplot(df)+
-  geom_point(aes(ch4_flux.ch4, ch4_flux))+
-  geom_abline(intercept = 0, slope = 1, col = "red")
-
-#list columns that came from the methane only dataframe
+# Identify columns that have a .ch4 version
 ch4_columns <- names(df)[grep("\\.ch4$", names(df))]
 
+# Loop through the base column names
+for(col_ch4 in ch4_columns) {
+  # Get the original column name (e.g., "ch4_flux" from "ch4_flux.ch4")
+  base_col <- sub(".ch4$", "", col_ch4)
+  
+  # Instant fill: if base_col is NA, take from col_ch4
+  # This replaces your massive nested loop
+  df[[base_col]] <- coalesce(df[[base_col]], df[[col_ch4]])
+}
 
-## scans all rows in df, and if ch4 is not available data in the "both" columns of the data frame is replaced by corresponding data from "ch4" data frame
+# Remove the temporary .ch4 columns
+df <- df %>% select(-ends_with(".ch4"))
+df <- df[!duplicated(df$ts),]
 
-for(i in 1:length(ch4_columns)) {
+# Ensure continuous time series
+mindate = floor_date(min(df$ts), unit = 'month')
+maxdate = ceiling_date(max(df$ts), unit = 'month')
+ts_seq = seq(from = mindate, to = maxdate, by = 60*30)
+ts_seq = as.data.frame(ts_seq)
+names(ts_seq) = "ts"
 
-  col_to_reference = ch4_columns[i]
-  col_to_replace = sub(".ch4$", "", ch4_columns[i])
+df = merge(ts_seq, df, by = 'ts', all.x = T)
 
-  for (j in 1:nrow(df)) {
-    if (is.na(df[j,'ch4_flux'])) {
-
-      df[j, col_to_replace] <- df[j, col_to_reference]
-
-    }
-  }
+# convret any characters to numerics
+for (i in 2:ncol(df)){
+  if (is.character(df[[i]])){ df[[i]] <- as.numeric(df[[i]]) }
 }
 
 
-ggplot(df)+
-  geom_point(aes(ts,ch4_flux.ch4, col = 'CH4'))+
-  geom_point(aes(ts,ch4_flux, col = 'Both'))
-
-
-summary(df)
-
-# creates logical vector indicating with columns to keep, then removes all others (removes duplicates)
-df <- df[, !names(df) %in% ch4_columns]
-
-summary(df$ts)
-
-
-
-## check for duplicates
-df = df[!duplicated(df$ts),]
-
-df[is.na(df)] <- -9999
-
 ```
 
-#Save
+Corrections
+
+THIS is the spot you want to add any sort of corrections (ie. wind direction corrections, coefficient adjustments from the datalogger program, etc). By adding them here, they are all grouped together in one spot and are easy to find and adjust! If you find issues in the cleaning that need correction, I recommend coming back here and correcting them here. See the Council cleaning code for an example of a merging file with lots of corrections in it.
 ```{r}
 
-write.csv(df, 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykburned_fluxes_2024_2025_merged.csv',row.names = F)
+
 
 ```
 
 
+Save and plot flux data
+```{r}
+write.csv(df, './outputs/cleaning/ykunburned_fluxes_merged.csv', row.names = F)
 
-### Biomet
+### Double check data coverage here with new files!! 
 
+## Plots
+ggplot(data = df) + theme_bw() +
+  geom_point(aes(ts, co2_flux)) +
+  scale_y_continuous(limits = c(-30, 30), expression('NEE (mg '*CO[2]*'-C '*m^-2*h^-1*')')) +
+  labs(title = "CO2 Flux Over Time")
+
+ggplot(data = df) + theme_bw() +
+  geom_point(aes(ts, ch4_flux)) +
+  scale_y_continuous(limits = c(-1, 1), expression(CH[4]~flux~'(mg '*CH[4]*'-C '*m^-2*h^-1*')')) +
+  labs(title = "CH4 Flux Over Time")
+
+
+```
+
+
+# Merge Biomet
+
+This is different from Churchill files because YK sites use EddyPro biomet files instead of CR1000X biomet files!!
+
+Data coverage is POOR for my testing - use something better!
 ```{r}
 
 rm(list = ls())
 
-#load in the full output flux data ##################
-fp = 'C:/Users/klynoe/Documents/YKD/unburned/biomet'
-files = list.files(path = fp,pattern = '*biomet.+csv$',recursive = T,full.names = T)
+fp = './data/biomet/no_ch4/'
+files = list.files(path = fp, pattern = '*biomet.+csv$', recursive = T, full.names = T)
 
-#load the headers and data into their own lists
-h   = lapply(files, fread,skip = 0,nrow = 0)
-dat = lapply(files, fread,skip = 2,header = F,na.strings=c('-9999'))
+h   = lapply(files, fread, skip = 0, nrow = 0)
+dat = lapply(files, fread, skip = 2, header = F, na.strings = c('-9999', 'NA'))
 
-ls()
-
-#assign the headers to the data
 for (i in 1:length(h)) {
   names(dat[[i]]) = names(h[[i]])
 }
 
-#make all the lists into one dataframe
-df <- rbindlist(dat, fill = TRUE)
-
-#arrange in chronological order
-df <- df[order(df$date), ]
-
-#remove previous data
-df <- subset(df, df$date > as.POSIXct('2024-08-31'))
-
-
-#create a timestamp from the date and time
-df$ts = as.POSIXct(x = paste(df$date,df$time,sep = ' '),tz = 'UTC')
-
-#Round timestamps down to the nearest half hour- to fix some months with XX:34 instead of XX:30 timestamps
+ 
+df = rbindlist(dat, fill = TRUE)
+df[df == -9999] <- NA # NA Strings not working, coerce -9999s into NAs
+df$ts = as.POSIXct(x = paste(df$date, df$time, sep = ' '), tz = 'UTC')
 df$ts <- round_date(df$ts, unit = "30 minutes")
-
-# Remove duplicates
 df = df[!duplicated(df$ts),]
+#df = subset(df, ts > as.POSIXct('2024-08-31 23:30:00', tz = 'UTC'))
 
-#take the min and max date rounding to the nearest full month
-mindate = floor_date(min(df$ts),unit = 'month')
-maxdate = ceiling_date(max(df$ts),unit = 'month')
+# Check tss/Merge with complete sequence
+mindate = as.POSIXct('2024-09-01', tz = 'UTC')
+maxdate = ceiling_date(max(df$ts), unit = 'month')
+ts_seq = seq(from = mindate, to = maxdate, by = 60*30)
+tsdf = as.data.frame(ts_seq)
+names(tsdf) = "ts"
 
-#create a timestamp variable every half hour to the full months
-ts = seq(from = mindate,to = maxdate,by = 60*30)
-ts = as.data.frame(ts)
+df = merge(tsdf, df, by = "ts", all.x = T)
 
-#merge with the flux data frame to create NAs where data is missing
-df_met = merge(ts,df,by = 'ts',all.y = T)
 
-plot(df_met$ts, df_met$TA_1_1_1)
-
-summary(df_met)
-
-#coerce character values to numeric where applicable
-for (i in 4:length(df_met)){
-  if (is.character(df_met[[i]])){
-    df_met[[i]] <- as.numeric(df_met[[i]])
-  }
+# Convert to numeric when applicable 
+for (i in 2:ncol(df)){
+  if (is.character(df[[i]])){ df[[i]] <- as.numeric(df[[i]]) }
 }
 
-summary(df_met)
-
-#df_met[is.na(df_met)] <- -9999
-
 ```
 
 
-#Save
+Corrections
+
+THIS is the spot you want to add any sort of corrections (ie. wind direction corrections, coefficient adjustments from the datalogger program, etc). By adding them here, they are all grouped together in one spot and are easy to find and adjust! If you find issues in the cleaning that need correction, i reccomend coming back here and correcting them here. See the Council cleaning code for an example of a merging file with lots of corrections in it.
+
+Flux dataset offers better coverage for air temperature, pressure, and humidity, so flux data is loaded in to merge these biomet variables with the biomet files
 ```{r}
 
-write.csv(df_met, 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_merged.csv',row.names = F)
+
+df_flux <- fread('./outputs/cleaning/ykunburned_fluxes_merged.csv')
+
+df <- merge(df, df_flux[, c("ts", "air_t_mean", "air_pressure", "RH")], by = "ts", all.x = TRUE)
+
+rm(df_flux)
 
 ```
 
 
+Merge Air temp for best data coverage
+
+```{r}
+
+## Compare flux and biomet data coverage
+ggplot(df)+
+  geom_point(aes(ts,TA_1_1_1, col = 'met'))+
+  geom_point(aes(ts,air_t_mean, col = 'flux'))
+
+# Create merged data for better coverage
+
+df$TA_1_1_1 <- ifelse(is.na(df$TA_1_1_1), df$air_t_mean, df$TA_1_1_1)
+df$TA_1_1_1 <- ifelse(df$TA_1_1_1 > 200, (df$TA_1_1_1 - 273), df$TA_1_1_1)
+
+# Remove flux ta here, it gets added back in when merged with the flux data! This line prevents duplicates in later files
+df$air_t_mean <- NULL
+
+ggplot(df)+
+  geom_point(aes(ts,TA_1_1_1, col = 'met'))
+
+
+```
+
+Merge RH for best data coverage
+
+```{r}
+
+## Compare flux and biomet data coverage
+ggplot(df)+
+  geom_point(aes(ts,RH_1_1_1, col = 'met'))+
+  geom_point(aes(ts,RH, col = 'flux'))
+
+#Created merged variable for better data coverage
+df$RH_1_1_1 <- ifelse(is.na(df$RH_1_1_1), df$RH, df$RH_1_1_1)
+
+ggplot(data = df)+
+  geom_point(aes(ts,RH_1_1_1),col='black')+
+  scale_y_continuous(#limits = c(20,100),
+                     expression('Relative Humidity ('*percent*')'))
+
+# Remove flux RH here, it gets added back in when merged with the flux data! This line prevents duplicates in later files
+df$RH <- NULL
+
+```
+
+Create barometric pressure with Ameriflux name
+
+```{r}
+
+df$PA_1_1_1 <- df$air_pressure
+df$air_pressure <- NULL
+
+```
+
+
+Save merged file
+
+```{r}
+
+plot(df$ts, df$TA_1_1_1, main = "Air Temp Data Coverage Check")
+
+write.csv(df, './outputs/cleaning/ykunburned_biomet_2024_2025_merged.csv', row.names = F)
+
+```
