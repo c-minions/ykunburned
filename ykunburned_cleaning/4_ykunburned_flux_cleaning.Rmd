@@ -1,7 +1,6 @@
 ---
-title: "YKD unurned Flux cleaning"
-author: "Kaj"
-date: "2025-9-25"
+title: "YKD Unburned Flux cleaning"
+date: "2025-03-21"
 output: html_document
 ---
 
@@ -15,6 +14,10 @@ knitr::opts_chunk$set(error = TRUE)
 
 ```{r, warning=FALSE}
 rm(list = ls())
+Sys.setenv(TZ = "UTC")
+knitr::opts_chunk$set(error = TRUE)
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_knit$set(root.dir = 'C:/Users/dtrangmoe/Documents/github/YKUnburned_cleaning_processing/') #use this to set your directory
 
 library(data.table)
 library(ggplot2)
@@ -28,89 +31,15 @@ library(stringr)
 library(plyr)
 library(dplyr)
 library(purrr)
-library(tidyr)
+library(lubridate)
 ```
 
-Load in eddypro output files
+Merge uncleaned flux data and cleaned met data
 
 ```{r warning=FALSE}
 
-tz = "UTC"
+df = fread(input = "./outputs/cleaning/YKUnburned_merged_met_clean_2025.csv")
 
-df = fread(input = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_fluxes_2024_2025_merged.csv' )
-met = fread(input ='C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_biomet_2024_2025_cleaned.csv')
-
-
- 
-
-#df = df %>% relocate (ts)
-
-#df = df[,-c(1,3)]
-
-#colnames(df)[1] = "ts"
- 
-# Ensure ts is in POSIXct format with UTC timezone
-df$TIMESTAMP<- as.POSIXct(df$ts, tz = "UTC", format = "%Y-%m-%d %H:%M")
-
-
-
-#df$ts <- as.POSIXct(df$ts, format = "%Y-%m-%d %H:%M:%S", tz = "UTC")
-
-```
-
-# -9999 to NA
-```{r}
-num_cols <- sapply(df, is.numeric)
-df <- as.data.frame(df)
-df[num_cols] <- lapply(df[num_cols], function(x) {
-  x[x == -9999] <- NA
-  return(x)
-})
-
-```
-
-#needing to fill met file with dates so rows align with flux
-```{r}
-# Ensure timestamps are POSIXct
-df$TIMESTAMP <- as.POSIXct(df$TIMESTAMP, tz = "UTC")
-met$TIMESTAMP <- as.POSIXct(met$TIMESTAMP, tz = "UTC")
-
-# Create a full timestamp sequence covering the range
-full_ts <- seq(from = min(c(df$TIMESTAMP, met$TIMESTAMP), na.rm = TRUE),
-               to   = max(c(df$TIMESTAMP,met$TIMESTAMP), na.rm = TRUE),
-               by   = "30 min")  # adjust interval as needed
-
-# Make new dataframes with full timestamps
-df_filled <- full_ts %>%
-  as.data.frame() %>%
-  rename(TIMESTAMP = ".") %>%
-  left_join(df, by = "TIMESTAMP")
-
-met_filled <- full_ts %>%
-  as.data.frame() %>%
-  rename(TIMESTAMP = ".") %>%
-  left_join(met, by = "TIMESTAMP")
-
-df = df_filled
-met = met_filled
-
-
-```
-
-#this is to get rid of duplicate columns such as ts (avoid the  .x, .y)
-```{r}
-df <- full_join(df, met, by = "TIMESTAMP")
-
-# For duplicate columns (".x"/".y"), keep the .x version and drop .y
-df <- df %>%
-  rename_with(~ gsub("\\.x$", "", .x)) %>%   # strip .x suffix
-  select(-ends_with(".y"))                   # drop .y versions
-
-```
-#Creates a variable to input a date range for the plots in the flux section of
-#cleaning code. Used to easily change date range for different data sets. 
-```{r, warning=FALSE}
-flux_dates <- c('2024-09-01', '2025-09-01')
 ```
 
 #Create Flags
@@ -128,57 +57,26 @@ plot(df$qc_co2_flux, df$co2_flux.flag)
 ```
 
 
-# Initial Clean
-
-## Energy Balance
-
-combine energy fluxes by met and flux components
+# Designate winter vs. summer
+Used to adjust rolling filter by season during the "MAD filter" section of the code
+This designation was copied from Churchill, feel free to pick cutoffs that make more sense for the YK if needed
 
 ```{r}
-df$met = (met$LWIN_1_1_1.c + met$SWIN_1_1_1.c) - (met$LWOUT_1_1_1.c + met$SWOUT_1_1_1.c)
-df$flux = df$H + df$LE
 
-plot(df$met, df$flux)
+df <- df %>%
+  mutate(
+      season = case_when(
+      (month >= 6 & month <= 9) ~ 'summer',
+      (month < 6 | month > 9) ~ 'winter',
+      TRUE ~ NA_character_
+    )
+  )
 
-#add better plot here! with 1:1 line and better axis ratio
+summary(df$season)
 
-```
-
-plot all solar radiation
-
-```{r, warning=FALSE}
-plot(df$ts,df$SWIN_1_1_1.c)
-plot(df$ts,df$SWOUT_1_1_1.c)
-plot(df$ts,df$LWIN_1_1_1.c,ylim = c(0,800))
-plot(df$ts,df$LWOUT_1_1_1.c,ylim = c(0,800))
-```
-
-create and plot mismatch variable between met and flux
-
-```{r, warning=FALSE}
-#df$mismatch = df$flux/df$met
-
-#mismatch.limits = ifelse(df$mismatch > 10 & df$mismatch < -10, NA,mismatch.limits)
-
-#mismatch.limits = replace(df$mismatch, df$mismatch < -10 | df$mismatch > 10,NA)
-
-
-#plot(df$ts,mismatch.limits,)
-```
-
-plot energy balance
-
-```{r, echo=FALSE}
-
-#mismatch = df$mismatch
-
-#ggplot(data = df)+ theme_bw()+ geom_abline(intercept = 1,color='blue')+
-  #geom_point(aes(met,flux,color=mismatch.limits))+
-  #scale_x_continuous(limits = c(-200,600))+
-  #scale_y_continuous(limits = c(-200,600))+
-  #scale_color_viridis()
-    
-#plot(df$met,df$flux, abline(0, 1, col= 'blue'))
+# Plot to check
+ggplot(data = df)+
+  geom_point(aes(x = TIMESTAMP, y = co2_flux, color = season))
 ```
 
 
@@ -194,6 +92,36 @@ LE.qc       = replace(df$LE,df$qc_LE == 2,NA)
 H.qc        = replace(df$H,df$qc_H == 2,NA)
 ```
 
+
+## Diagnostics cleaning
+Clean some data based on instrument diagnostics
+```{r}
+#Cleans all data with 7500 sig strength less than 75 and 77 sig strength less than 10 
+# HAVENT TESTED the 7500 limit of 75 on real data - check that this makes sense and coordinate with Kaj to decide what the 7500 limit for cleaning should be
+signal.threshold.co2 = ifelse(df$co2_signal_strength_7500_mean >= 75,0,1)
+signal.threshold.ch4 = ifelse(df$rssi_77_mean >= 10,0,1)
+
+#Plot to see results - co2/h2o does a little bit, ch4 does nothing right now
+ggplot(data = df)+
+  geom_point(aes(TIMESTAMP,co2_flux,color=signal.threshold.co2))+
+  scale_y_continuous(limits = c(-20,20))
+
+ggplot(data = df)+
+  geom_point(aes(TIMESTAMP,ch4_flux,color=signal.threshold.ch4))+
+  scale_y_continuous(limits = c(-0.5,0.25))
+
+co2_flux.ss = replace(df$co2_flux, df$co2_signal_strength_7500_mean <= 75,NA)
+ch4_flux.ss = replace(df$ch4_flux, df$rssi_77_mean <= 10,NA)
+
+# Make .flag = 5 everywhere where cleaning is done via signal strength
+df$co2_flux.flag <- ifelse(is.na(co2_flux.ss) & !is.na(df$co2_flux) & df$co2_flux.flag != 2, 5, df$co2_flux.flag)
+
+# Make .flag = 5 everywhere where cleaning is done via signal strength
+df$ch4_flux.flag <- ifelse(is.na(ch4_flux.ss) & !is.na(df$ch4_flux) & df$ch4_flux.flag != 2, 5, df$ch4_flux.flag)
+
+
+```
+
 ## Clear Outliers
 
 look for absolute outliers and manually set some absolute limits to remove crazy data
@@ -204,6 +132,13 @@ Plot Tau Histogram
 
 ```{r, warning=FALSE}
 hist(df$Tau,breaks=100)
+
+ggplot(data = df)+
+  geom_point(aes(x = TIMESTAMP, y = Tau))+
+  geom_hline(aes(yintercept = 1), color = "red")+
+  geom_hline(aes(yintercept = -10), color = "red")+
+  scale_y_continuous(limits = c(-15, 4))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01')))
 ```
 
 Cut the crazy data and create new variable (Tau.limits)
@@ -211,39 +146,47 @@ Cut the crazy data and create new variable (Tau.limits)
 ```{r, warning=FALSE}
 
 Tau.limits = df$Tau
-Tau.limits = replace(df$Tau,df$Tau < -1 | df$Tau > .2,NA)
+Tau.limits = replace(df$Tau,df$Tau < -10 | df$Tau > 1,NA)
 
 plot(Tau.limits)
 
 ```
 
 ### NEE
-
-Plot NEE Histogram and what we might clean
+Plot NEE and what we might clean
 
 ```{r, warning=FALSE}
-hist(co2_flux.qc,breaks=100)
+## Timeseries Plot 
+ggplot(data = df)+
+  geom_point(aes(x = TIMESTAMP, y = co2_flux))+
+  geom_hline(yintercept = c(-15,12))
 
-#
-plot(df$ts,co2_flux.qc,ylim = c(-25,25));abline(h=20, col= 'red');abline(h=-20, col='red')
 
-# 
-plot(df$ts,co2_flux.qc,ylim = c(-25,25));abline(h=7, col= 'red');abline(h=-10, col='red')
+## Light Response
+# Used to visualize removing low-light, high uptake values missed by other absolute limits - bottom left quadrant is removed
+
+ggplot(data = df)+
+  geom_point(aes(x = df$PPFD_1_1_1.c, y = co2_flux))+
+  geom_hline(yintercept = -5, color = "hotpink")+
+  geom_vline(xintercept = 150, color = "hotpink")+
+  scale_y_continuous(limits = c(-15, 12))
+
 ```
 
-Clean based on graphs, create new variable (co2_flux.limits), and see cleaned product
 
-```{r, warning=FALSE}
-co2_flux.limits = replace(df$co2_flux,(df$co2_flux > 20 | df$co2_flux < -20) | (df$co2_flux > 20 | df$co2_flux < -20),NA)
+Clean NEE based on plots above
+```{r}
+
+#This filter removes points outside of absolute limits and high uptake, low light points
+co2_flux.limits <- df$co2_flux
+co2_flux.limits = replace(co2_flux.limits, (df$co2_flux > 12 | df$co2_flux < -15 | (df$co2_flux < -5 & df$PPFD_1_1_1.c < 150)),NA)
+
 
 # Make .flag = 3 everywhere where cleaning is done via absolute limits
-df$co2_flux.flag <- ifelse(is.na(co2_flux.limits) & !is.na(df$co2_flux) & df$co2_flux.flag != 2, 3, df$co2_flux.flag)
+df$co2_flux.flag <- ifelse(is.na(co2_flux.limits) & !is.na(df$co2_flux) & df$co2_flux.flag != 2 & df$co2_flux.flag != 5, 3, df$co2_flux.flag)
 
-
-plot(df$ts,co2_flux.limits,ylim = c(-25,25));abline(h=15, col= 'red');abline(h=-15, col='red')
-
-hist(co2_flux.limits,breaks=100)
 ```
+
 
 ### CH4
 
@@ -252,77 +195,89 @@ Plot CH4 Histogram and what we might clean
 ```{r, warning=FALSE}
 hist(df$ch4_flux,breaks=100)
 
-plot(df$ts,df$ch4_flux,ylim = c(-.3,.35));abline(h=.3, col= 'red');abline(h=-.20, col='red'); abline(h=0,col= 'black')
+ggplot(data = df)+
+  geom_point(aes(x = TIMESTAMP, y = ch4_flux))+
+  geom_hline(aes(yintercept = 0.4), color = "red")+
+  geom_hline(aes(yintercept = -0.3), color = "red")+
+  scale_y_continuous(limits = c(-1, 1))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01')))
+
+ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(x=TIMESTAMP,y=ch4_mole_fraction))+
+  scale_y_continuous(limits = c(0,4))
+
+## Cut weird methane data out at the end of August 2025
+## Weirdness here summer 2025
+ggplot(data = df)+
+  geom_point(aes(x = TIMESTAMP, y = ch4_mole_fraction))+
+  geom_point(aes(x = TIMESTAMP, y = ch4_flux*5), col = "blue")+
+  geom_vline(aes(xintercept = as.POSIXct('2025-08-25')), color = "red")+
+  scale_y_continuous(limits = c(-5, 5))+
+  scale_x_datetime(limits = as.POSIXct(c('2025-08-01','2025-09-01')))
+
+
 ```
 
 Clean based on graphs, create new variable (ch4_flux.limits), and see cleaned product
 
 ```{r, warning=FALSE}
 
+## NEED TO UPDATE THIS 2026 - add end to the time period where methane is getting cut
 
-CH4MOLE = ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(x=ts,y=ch4_mole_fraction))+
-  scale_y_continuous(limits = c(0,4))
- 
+ch4_flux.limits <- replace(df$ch4_flux,(df$ch4_flux > 0.4 | df$ch4_flux < -0.2 | df$TIMESTAMP > as.POSIXct("2025-08-25")),NA)
 
-ch4_flux.limits = df$ch4_flux
+## Also clean out bad CH4 data in other, non-flux variables (mole fraction and mixing ratio)
+df$ch4_mole_fraction <- replace(df$ch4_mole_fraction,(df$TIMESTAMP > as.POSIXct("2025-08-25")),NA)
+plot(df$ch4_mole_fraction)
+
+df$ch4_mixing_ratio <- replace(df$ch4_mixing_ratio, (df$TIMESTAMP > as.POSIXct("2025-08-25")),NA)
+plot(df$ch4_mixing_ratio)
 
 # Make .flag = 3 everywhere where cleaning is done via absolute limits
-df$ch4_flux.flag <- ifelse(is.na(ch4_flux.limits) & !is.na(df$ch4_flux) & df$ch4_flux.flag != 2, 3, df$ch4_flux.flag)
-         
-                                        
+df$ch4_flux.flag <- ifelse(is.na(ch4_flux.limits) & !is.na(df$ch4_flux) & df$ch4_flux.flag != 2 & df$ch4_flux.flag != 5, 3, df$ch4_flux.flag)
+
 hist(ch4_flux.limits,breaks = 100)
-plot(ch4_flux.limits)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(x=ts,y=ch4_flux),col = 'red')+
-  geom_point(aes(x=ts,y=ch4_flux.limits),col = 'black')+
-  scale_y_continuous(limits = c(-.15,.15))
+  geom_point(aes(x=TIMESTAMP,y=ch4_flux),col = 'red')+
+  geom_point(aes(x=TIMESTAMP,y=ch4_flux.limits),col = 'black')+
+  scale_y_continuous(limits = c(-1,1))
 ```
 
 ### H
 
-Plot H Histogram and what we might clean
-
-```{r, warning=FALSE}
-hist(df$H,breaks=100)
-
-plot(df$ts,df$H,ylim = c(-250,450));abline(h=-150, col= 'red');abline(h=360, col='red')
-```
-
 Clean based on graphs, create new variable (H.limits), and see cleaned product
 
 ```{r, warning=FALSE}
-H.limits = replace(df$H, df$H < -150 | df$H > 360,NA)
+## TImeseries plot
+ggplot(data = df)+
+  geom_point(aes(TIMESTAMP,H))+
+  scale_y_continuous(limits = c(-200,500))+
+  geom_hline(yintercept = c(-200,350)) ## expand absolute limits here to do less cleaning
+
+H.limits <- df$H
+H.limits=replace(H.limits, df$H < -150 | df$H > 340, NA)
 
 # Make .flag = 3 everywhere where cleaning is done via absolute limits
-df$H.flag <- ifelse(is.na(H.limits) & !is.na(df$H) & df$H.flag != 2, 3, df$H.flag)
-
-hist(H.limits,breaks = 100)
-plot(H.limits)
+df$H.flag <- ifelse(is.na(H.limits) & !is.na(df$H) & df$H.flag != 2 & df$H.flag != 5, 3, df$H.flag)
 ```
 
 ### LE
 
-Plot LE Histogram and what we might clean
-
-
-```{r, warning=FALSE}
-hist(df$LE,breaks=100)
-
-plot(df$ts,df$LE,ylim = c(-40,450));abline(h=-40, col= 'red');abline(h=390, col='red')
-```
-
-Clean based on graphs, create new variable (H.limits), and see cleaned product
+Clean based on graphs, create new variable (LE.limits), and see cleaned product
 
 ```{r, warning=FALSE}
-LE.limits = replace(df$LE, df$LE < -40 | df$LE > 390,NA)
+ggplot(data = df)+
+  geom_point(aes(TIMESTAMP,LE))+
+  scale_y_continuous(limits = c(-200,500))+
+  geom_hline(yintercept = c(-50,450))
+
+LE.limits <- df$LE
+LE.limits =replace(LE.limits, df$LE < -50 | df$LE > 450,NA) # check that these limits make sense - copied from Churchill
+
 
 # Make .flag = 3 everywhere where cleaning is done via absolute limits
-df$LE.flag <- ifelse(is.na(LE.limits) & !is.na(df$LE) & df$LE.flag != 2, 3, df$LE.flag)
-
-hist(LE.limits)
-plot(LE.limits)
+df$LE.flag <- ifelse(is.na(LE.limits) & !is.na(df$LE) & df$LE.flag != 2 & df$LE.flag != 5, 3, df$LE.flag)
 ```
 
 ## USTAR
@@ -330,24 +285,29 @@ plot(LE.limits)
 use night-time only flux values and plot Ustar based on data drop off
 
 ```{r, warning=FALSE}
-df$nightCO2 = co2_flux.limits
-df$nightCO2 = replace(df$nightCO2,df$SWIN_1_1_1 > 5,NA)
+clean.co2 = ifelse(co2_flux.limits == 1 |
+                   co2_flux.qc == 2 |
+                   signal.threshold.co2 == 1,NA,df$co2_flux)
 
-Uthreshold=0.075
-ggplot(data = df,aes(`u.`,nightCO2))+
+df$nightCO2 = clean.co2
+df$nightCO2 = replace(df$nightCO2,df$SWIN_6_10_1_1_1 > 10,NA)
+
+Uthreshold=0.06
+ggplot(data = df,aes(`u*`,nightCO2))+
   ylab(expression(paste("Flux (g-C", ~CO[2], ~"m",""^"-2","d",""^"-1",")")))+
   geom_point()+xlab("U*")+
   scale_x_continuous(limits = c(0,1))+
+  scale_y_continuous(limits = c(-10,10))+
   geom_vline(xintercept = Uthreshold,col='red')
 
 ```
 
-pick threshold and filter based on plots above, I liked .065
+pick threshold and filter based on plots above, I liked .06
 
 
 created flag to indicate where u* values are below our threshold- makes cleaning with u* optional but easy when using cleaned data sets
 ```{r, warning=FALSE}
-df$u_flag = ifelse(df$`u.` < Uthreshold,1,0)
+df$u_flag = ifelse(df$`u*` < Uthreshold,1,0)
 ```
 
 ## Combine Cleaning
@@ -355,9 +315,9 @@ df$u_flag = ifelse(df$`u.` < Uthreshold,1,0)
 investigate the previous limits and combine all to create a new variable (clean), plot to see difference
 
 ```{r, warning=FALSE}
-co2fluxclean = ifelse(is.na(co2_flux.qc) | is.na(co2_flux.limits),NA,df$co2_flux)
+co2fluxclean = ifelse(is.na(co2_flux.qc) | is.na(co2_flux.limits) | is.na(co2_flux.ss),NA,df$co2_flux)
 
-ch4fluxclean = ifelse(is.na(ch4_flux.qc) | is.na(ch4_flux.limits),NA,df$ch4_flux)
+ch4fluxclean = ifelse(is.na(ch4_flux.qc) | is.na(ch4_flux.limits) | is.na(ch4_flux.ss),NA,df$ch4_flux)
 
 Hclean = ifelse(is.na(H.qc) | is.na(H.limits),NA,df$H)
 
@@ -365,16 +325,34 @@ LEclean = ifelse(is.na(LE.qc) | is.na(LE.limits),NA,df$LE)
 
 Tauclean = ifelse(is.na(Tau.qc) | is.na(Tau.limits),NA,df$Tau)
 
-plot(df$ts,co2fluxclean)
-#plot(df$ts,ch4fluxclean)
-plot(df$ts,Hclean)
-plot(df$ts,LEclean)
-plot(df$ts,Tauclean)
+plot(df$TIMESTAMP,co2fluxclean)
+plot(df$TIMESTAMP,ch4fluxclean)
+plot(df$TIMESTAMP,Hclean)
+plot(df$TIMESTAMP,LEclean)
+plot(df$TIMESTAMP,Tauclean)
 ```
 
 Add cleaned tau to dataframe (no MAD filter)
 ```{r, warning=FALSE}
 df$Tau.c = Tauclean
+
+df$Tau.flag <- as.factor(df$Tau.flag)
+summary(df$Tau.flag)
+
+color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4", "5" = "purple")
+
+# Flag = 0, 1, 2 : EP Flag
+# Flag = 3 : Absolute Limits Filter
+# Flag = 4 : Rolling MAD Filter
+# Flag = 5 : Diagnostic filter
+
+tau_plot = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(TIMESTAMP,Tau,color = Tau.flag))+
+  geom_point(aes(TIMESTAMP,Tau.c),col='black')+
+  #scale_y_continuous(limits=c(-12,8))+
+  scale_x_datetime(limits = as.POSIXct(c('2025-01-01','2025-09-30')))+
+scale_color_manual(values = color_map, name = "QC CO2 Flux")
+tau_plot
 ```
 
 # MAD Filter
@@ -402,113 +380,85 @@ roll.mad = rollapply(data = Flux_filt,
 roll.mad[is.na(Flux_filt)] = NA  #make NA values where NAs exist in the real data
 
 ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2fluxclean,col='CO2 flux'))+
-  geom_line(aes(ts,Flux_filt,col='Filter'))+
-  geom_line(aes(ts,roll.mad,col='MAD'))+
+  geom_point(aes(TIMESTAMP,co2fluxclean,col='CO2 flux'))+
+  geom_line(aes(TIMESTAMP,Flux_filt,col='Filter'))+
+  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
   scale_y_continuous(limits = c(-10,10))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))+
   scale_color_manual(values=c('black','yellow','red'))+
   geom_vline(xintercept = as.POSIXct('2024-01-01'))
 ```
 
 now filter the data based on this signal
 
+* Historically, we have not cleaned the YK data with winter and summer filters. This is new in May 2026 to align with Churchill and Council procedures :)
 ```{r, warning=FALSE}
 #adjust this value (N) to tweak how many MADs to be away from the norm
-N =3
+
+## Use 4 here for 7500 summer, 7 for 7500 winter; in future use 3 for a 7200
+N.summer = 4
+N.winter = 7
 
 #Add clean value to dataframe (_.c)
 
-df$co2_flux.c = ifelse(abs(co2fluxclean - Flux_filt) > (N * roll.mad),NA,co2fluxclean)
-```
+df$co2_flux.c <- ifelse(
+  df$season == "summer",
+  ifelse(abs(co2fluxclean - Flux_filt) > (N.summer * roll.mad),NA,co2fluxclean),
+    ifelse(abs(co2fluxclean - Flux_filt) > (N.winter * roll.mad),NA,co2fluxclean)
+)
 
-ADD THE FLAGS
-
-```{r, warning=FALSE}
-df$co2_flux.flag <- ifelse(is.na(df$co2_flux.c) & !is.na(co2fluxclean) & df$co2_flux.flag != 2 & df$co2_flux.flag != 3, 4, df$co2_flux.flag)
-
-df$co2_flux.flag <- as.factor(df$co2_flux.flag)
-summary(df$co2_flux.flag)
-
-
-color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
-  #geom_point(aes(ts,co2_flux.c),col='black')+
+  geom_point(aes(TIMESTAMP,co2_flux),col='red')+
+  geom_point(aes(TIMESTAMP,co2_flux.c),col='black')+
   scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC CO2 Flux")
-
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
-  geom_point(aes(ts,co2_flux.c),col='black')+
-  scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC CO2 Flux")
-
+    #scale_x_datetime(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
+ scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))
 
 ```
 
-#Compare cleaned vs. uncleaned
-```{r, warning=FALSE}
-
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux),col='red')+
-  geom_point(aes(ts,co2_flux.c),col='black')+
-  scale_y_continuous(limits=c(-12,8))+
-    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
- scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
-
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux,colour = qc_co2_flux))+
-  geom_point(aes(ts,co2_flux.c),col='black')+
-  scale_y_continuous(limits=c(-12,8))+
-    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
- scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
-
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
-  scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC CO2 Flux")  
- 
- ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux,color = co2_flux.flag))+
-  geom_point(aes(ts,co2_flux.c),col='black')+
-  scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC CO2 Flux")  
-```
-
-```{r, warning=FALSE}
-
-ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux), col='red')+
-  geom_point(aes(ts,co2_flux.c), col='black')+
-  #scale_x_ts(limits = as.POSIXct(c("2024-07-25",'2024-10-22'),format="%F"))+
-  scale_y_continuous (expression('NEE ('*mu*mol~m^-2~s^-1*')'),
-                      limits = c(-20,20))
-
-ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux))+
-  #scale_x_ts(limits = as.POSIXct(c("2024-07-25",'2024-10-22'),format="%F"))+
-  scale_y_continuous (expression('NEE ('*mu*mol~m^-2~s^-1*')'),
-                      limits = c(-10,7))
-```
 
 See data with multiple layers of the MAD filter to see if it should be changed
 
 ```{r, warning=FALSE}
 ggplot(data = df)+
-  geom_ribbon(aes(x = ts,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = ts,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = ts,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = ts,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(ts,co2fluxclean),col='red')+
-  geom_point(aes(ts,co2_flux.c),col='black')+
-  scale_y_continuous(limits = c(-10,10))
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
+  geom_point(aes(TIMESTAMP,co2fluxclean),col='red')+
+  geom_point(aes(TIMESTAMP,co2_flux.c),col='black')+
+  scale_y_continuous(limits = c(-50,50))+
+  scale_x_datetime(limits = as.POSIXct(c('2025-08-22','2025-09-01')))
 ```
+
+
+Add the flags
+
+```{r, warning=FALSE}
+
+df$co2_flux.flag <- ifelse(is.na(df$co2_flux.c) & !is.na(co2fluxclean) & df$co2_flux.flag != 2 & df$co2_flux.flag != 3 & df$co2_flux.flag != 5, 4, df$co2_flux.flag)
+
+df$co2_flux.flag <- as.factor(df$co2_flux.flag)
+summary(df$co2_flux.flag)
+
+color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4", "5" = "purple")
+
+# Flag = 0, 1, 2 : EP Flag
+# Flag = 3 : Absolute Limits Filter
+# Flag = 4 : Rolling MAD Filter
+# Flag = 5 : Diagnostic filter
+
+nee_plot = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(TIMESTAMP,co2_flux,color = co2_flux.flag))+
+  geom_point(aes(TIMESTAMP,co2_flux.c),col='black')+
+  scale_y_continuous(limits=c(-12,13))+
+  scale_x_datetime(limits = as.POSIXct(c("2024-01-01", "2024-12-31")))+
+scale_color_manual(values = color_map, name = "QC CO2 Flux")
+nee_plot
+
+```
+
 
 ## CH4
 ```{r, warning=FALSE}
@@ -533,11 +483,11 @@ roll.mad = rollapply(data = Flux_filt,
 roll.mad[is.na(Flux_filt)] = NA  #make NA values where NAs exist in the real data
 
 ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4fluxclean,col='CH4 flux'))+
-  geom_line(aes(ts,Flux_filt,col='Filter'))+
-  geom_line(aes(ts,roll.mad,col='MAD'))+
+  geom_point(aes(TIMESTAMP,ch4fluxclean,col='CH4 flux'))+
+  geom_line(aes(TIMESTAMP,Flux_filt,col='Filter'))+
+  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
   scale_y_continuous(limits = c(-.25,.3))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))+
   scale_color_manual(values=c('black','yellow','red'))
 ```
 
@@ -545,18 +495,58 @@ adjust this (N) to tweak how many MADs to be away from the norm, CH4 deserves mo
 
 
 ```{r, warning=FALSE}
-N = 3
+# Keep me at 8!
+N = 8
 
 df$ch4_flux.c = ifelse(abs(ch4fluxclean - Flux_filt) > (N * roll.mad),NA,ch4fluxclean)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux,col='uncleaned'))+
-  geom_point(aes(ts,ch4_flux.c,col='cleaned'))+
-  scale_y_continuous(limits = c(-.25,.3))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-  scale_color_manual(values=c('black','red'))
+  geom_point(aes(TIMESTAMP,ch4_flux),col='red')+
+  geom_point(aes(TIMESTAMP,ch4_flux.c),col='black')+
+  scale_y_continuous(limits=c(-.5,.8))+
+    #scale_x_datetime(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))+
+ scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))
+
 ```
 
+
+Explore CH4 data
+```{r, warning=FALSE}
+CH4Filter = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(df$TIMESTAMP,ch4fluxclean),col='red')+
+  geom_point(aes(df$TIMESTAMP,ch4_flux.c),col='black')+
+  scale_y_continuous(limits = c(-.22,.25))+
+  scale_x_datetime(limits = as.POSIXct(c("2025-07-15","2025-09-01")))
+
+CH4RSSI = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_line(aes(x=TIMESTAMP,y=rssi_77_mean))+
+  scale_y_continuous(limits = c(-1,78))+
+  scale_x_datetime(limits = as.POSIXct(c("2025-07-15","2025-09-01")))
+
+
+CH4MOLE = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(x=TIMESTAMP,y=ch4_mole_fraction))+
+  scale_y_continuous(limits = c(0,4))+
+  scale_x_datetime(limits = as.POSIXct(c("2025-07-15","2025-09-01")))
+
+CH4_FALLSOILTCOMP = plot_grid(CH4Filter,CH4RSSI,CH4MOLE,nrow=3,align = 'v')
+CH4_FALLSOILTCOMP
+
+```
+
+See data with multiple layers of the MAD filter to see if it should be changed
+
+```{r, warning=FALSE}
+ggplot(data = df)+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
+  geom_ribbon(aes(x = TIMESTAMP,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
+  geom_point(aes(TIMESTAMP,ch4fluxclean),col='red')+
+  geom_point(aes(TIMESTAMP,ch4_flux.c),col='black')+
+  scale_y_continuous(limits = c(-0.5,0.5))+
+  scale_x_datetime(limits = as.POSIXct(c('2025-04-01','2025-04-15')))
+```
 
 Add flag data
 ```{r}
@@ -567,75 +557,23 @@ df$ch4_flux.flag <- as.factor(df$ch4_flux.flag)
 summary(df$ch4_flux.flag)
 
 
-color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
+color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4", "5" = "purple")
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
-  #geom_point(aes(ts,ch4_flux.c),col='black')+
-  #scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC ch4 Flux")
+# Flag = 0, 1, 2 : EP Flag
+# Flag = 3 : Absolute Limits Filter
+# Flag = 4 : Rolling MAD Filter
+# Flag = 5 : Diagnostic filter
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
-  geom_point(aes(ts,ch4_flux.c),col='black')+
-  #scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC ch4 Flux")
-
-```
-
-See data with multiple layers of the MAD filter to see if it should be changed
-
-```{r, warning=FALSE}
-CH4Filter = ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(df$ts,ch4fluxclean),col='red')+
-  geom_point(aes(df$ts,ch4_flux.c),col='black')+
-  scale_y_continuous(limits = c(-.22,.25))
-
-CH4RSSI = ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_line(aes(x=ts,y=rssi_77_mean))+
-  scale_y_continuous(limits = c(-1,78))
-
-
-CH4MOLE = ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(x=ts,y=ch4_mole_fraction))+
-  scale_y_continuous(limits = c(0,4))
-
-CH4_FALLSOILTCOMP = plot_grid(CH4Filter,CH4RSSI,CH4MOLE,nrow=3,align = 'v')
-CH4_FALLSOILTCOMP
+ch4_plot = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(TIMESTAMP,ch4_flux,color = ch4_flux.flag))+
+  geom_point(aes(TIMESTAMP,ch4_flux.c),col='black')+
+  scale_y_continuous(limits=c(-0.15,0.35))+
+  scale_x_datetime(limits = as.POSIXct(c("2024-01-01", "2024-12-31")))+
+scale_color_manual(values = color_map, name = "QC CH4 Flux")
+ch4_plot
 
 ```
-#Compare cleaned vs. uncleaned
-```{r, warning=FALSE}
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux),col='red')+
-  geom_point(aes(ts,ch4_flux.c),col='black')+
-  scale_y_continuous(limits=c(-.5,.8))+
-    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
- scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
-
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux,colour = qc_ch4_flux))+
-  geom_point(aes(ts,ch4_flux.c),col='black')+
-  scale_y_continuous(limits=c(-.5,.8))+
-    #scale_x_ts(limits = as.POSIXct(c('2024-09-01','2024-09-12'),format="%F"))
- scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))
-
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
-  scale_y_continuous(limits=c(-.5,.8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC CH4 Flux")  
- 
- ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux,color = ch4_flux.flag))+
-  geom_point(aes(ts,ch4_flux.c),col='black')+
-  scale_y_continuous(limits=c(-.5,.8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC CH4 Flux")  
-```
 
 ## H
 ```{r, warning=FALSE}
@@ -660,26 +598,27 @@ roll.mad = rollapply(data = Flux_filt,
 roll.mad[is.na(Flux_filt)] = NA  #make NA values where NAs exist in the real data
 
 ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,Hclean,col='H'))+
-  geom_line(aes(ts,Flux_filt,col='Filter'))+
-  geom_line(aes(ts,roll.mad,col='MAD'))+
+  geom_point(aes(TIMESTAMP,Hclean,col='H'))+
+  geom_line(aes(TIMESTAMP,Flux_filt,col='Filter'))+
+  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
   scale_y_continuous(limits = c(-180,350))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))+
   scale_color_manual(values=c('yellow','black','red'))
 ```
 
 Now filter the data based on this signal (N) adjust this to tweak how many MADs to be away from the norm, add clean value to dataframe (_.c) and Compare Clean vs. Uncleaned
 
 ```{r, warning=FALSE}
+# Keep at 3
 N = 3
 
 df$H.c = ifelse(abs(Hclean - Flux_filt) > (N * roll.mad),NA,Hclean)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,Hclean,col='uncleaned'))+
-  geom_point(aes(ts,H.c,col='cleaned'))+
+  geom_point(aes(TIMESTAMP,Hclean,col='uncleaned'))+
+  geom_point(aes(TIMESTAMP,H.c,col='cleaned'))+
   scale_y_continuous(limits=c(-150,350))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))+
   scale_color_manual(values=c('black','red'))
 ```
 
@@ -687,13 +626,14 @@ See data with multiple layers of the MAD filter to see if it should be changed
 
 ```{r, warning=FALSE}
 ggplot(data = df)+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(df$ts,Hclean),col='red')+
-  geom_point(aes(df$ts,H.c),col='black')+
-  scale_y_continuous(limits = c(-100,100))
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
+  geom_point(aes(df$TIMESTAMP,Hclean),col='red')+
+  geom_point(aes(df$TIMESTAMP,H.c),col='black')+
+  scale_y_continuous(limits = c(-300,500))+
+  scale_x_datetime(limits = as.POSIXct(c('2025-04-01','2025-04-15')))
 ```
 
 Add flag data
@@ -704,21 +644,20 @@ df$H.flag <- ifelse(is.na(df$H.c) & !is.na(Hclean) & df$H.flag != 2 & df$H.flag 
 df$H.flag <- as.factor(df$H.flag)
 summary(df$H.flag)
 
-color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
+color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4", "5" = "purple")
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,H,color = H.flag))+
-  #geom_point(aes(ts,H.c),col='black')+
-  #scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC H Flux")
+# Flag = 0, 1, 2 : EP Flag
+# Flag = 3 : Absolute Limits Filter
+# Flag = 4 : Rolling MAD Filter
+# Flag = 5 : Diagnostic filter
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,H,color = H.flag))+
-  geom_point(aes(ts,H.c),col='black')+
-  #scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC H Flux")
+h_plot = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(TIMESTAMP,H,color = H.flag))+
+  geom_point(aes(TIMESTAMP,H.c),col='black')+
+  scale_y_continuous(limits=c(-300,600))+
+  scale_x_datetime(limits = as.POSIXct(c("2024-01-01", "2024-12-31")))+
+scale_color_manual(values = color_map, name = "QC CO2 Flux")
+h_plot
 
 
 ```
@@ -746,26 +685,27 @@ roll.mad = rollapply(data = Flux_filt,
 roll.mad[is.na(Flux_filt)] = NA  #make NA values where NAs exist in the real data
 
 ggplot(df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,LEclean,col='LE'))+
-  geom_line(aes(ts,Flux_filt,col='Filter'))+
-  geom_line(aes(ts,roll.mad,col='MAD'))+
+  geom_point(aes(TIMESTAMP,LEclean,col='LE'))+
+  geom_line(aes(TIMESTAMP,Flux_filt,col='Filter'))+
+  geom_line(aes(TIMESTAMP,roll.mad,col='MAD'))+
   scale_y_continuous(limits = c(-50,200))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))+
   scale_color_manual(values=c('yellow','black','red'))
 ```
 
 Now filter the data based on this signal (N) adjust this to tweak how many MADs to be away from the norm
 
 ```{r, warning=FALSE}
-N = 6
+# Leave at 3
+N = 3
 
 df$LE.c = ifelse(abs(LEclean - Flux_filt) > (N * roll.mad),NA,LEclean)
 
 ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,LEclean,col='uncleaned'))+
-  geom_point(aes(ts,LE.c,col='cleaned'))+
-  scale_y_continuous(limits=c(-100,200))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
+  geom_point(aes(TIMESTAMP,LEclean,col='uncleaned'))+
+  geom_point(aes(TIMESTAMP,LE.c,col='cleaned'))+
+  scale_y_continuous(limits=c(-50,400))+
+  scale_x_datetime(limits = as.POSIXct(c('2024-08-30', '2025-09-01'),format="%F"))+
   scale_color_manual(values=c('black','red'))
 ```
 
@@ -773,13 +713,13 @@ See data with multiple layers of the MAD filter to see if it should be changed
 
 ```{r, warning=FALSE}
 ggplot(data = df)+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
-  geom_ribbon(aes(x = df$ts,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
-  geom_point(aes(df$ts,LEclean),col='red')+
-  geom_point(aes(df$ts,LE.c),col='black')+
-  scale_y_continuous(limits = c(-40,80))
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*6,ymin = Flux_filt-roll.mad*6,fill='6'))+
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*3,ymin = Flux_filt-roll.mad*3,fill='3'))+
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*2,ymin = Flux_filt-roll.mad*2,fill='2'))+
+  geom_ribbon(aes(x = df$TIMESTAMP,ymax = Flux_filt+roll.mad*1,ymin = Flux_filt-roll.mad*1,fill='1'))+
+  geom_point(aes(df$TIMESTAMP,LEclean),col='red')+
+  geom_point(aes(df$TIMESTAMP,LE.c),col='black')+
+  scale_y_continuous(limits = c(-400,800))
 ```
 
 Add flag data
@@ -790,51 +730,69 @@ df$LE.flag <- ifelse(is.na(df$LE.c) & !is.na(co2fluxclean) & df$LE.flag != 2 & d
 df$LE.flag <- as.factor(df$LE.flag)
 summary(df$LE.flag)
 
-color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4")
+color_map = c("0" = "yellow3", "1" = "darkblue" , "2" =  "red4", "3" = "pink3", "4" = "green4", "5" = "purple")
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,LE,color = LE.flag))+
-  #geom_point(aes(ts,LE.c),col='black')+
-  #scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC LE Flux")
+# Flag = 0, 1, 2 : EP Flag
+# Flag = 3 : Absolute Limits Filter
+# Flag = 4 : Rolling MAD Filter
+# Flag = 5 : Diagnostic filter
 
-ggplot(data = df)+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,LE,color = LE.flag))+
-  geom_point(aes(ts,LE.c),col='black')+
+le_plot = ggplot(data = df)+geom_hline(yintercept = 0)+
+  geom_point(aes(TIMESTAMP,LE,color = LE.flag))+
+  geom_point(aes(TIMESTAMP,LE.c),col='black')+
   #scale_y_continuous(limits=c(-12,8))+
-  scale_x_datetime(limits = as.POSIXct(flux_dates,format="%F"))+
-scale_color_manual(values = color_map, name = "QC LE Flux")
+  scale_x_datetime(limits = as.POSIXct(c("2024-01-01", "2024-12-31")))+
+scale_color_manual(values = color_map, name = "QC LE")
+le_plot
+
 ```
-# Main Plots
 
+# Main Plots
 ```{r, warning=FALSE}
 ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,LE,col='Filt.'))+
-  geom_point(aes(ts,LE.c,col='clean'))+
+  geom_point(aes(TIMESTAMP,LE,col='Filt.'))+
+  geom_point(aes(TIMESTAMP,LE.c,col='clean'))+
   scale_y_continuous(expression('LE ('*W~m^-2*')'))+
   scale_color_manual(values = c('black','red'))
-  
 
 ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,H,col='Filt.'))+
-  geom_point(aes(ts,H.c,col='clean'))+
+  geom_point(aes(TIMESTAMP,H,col='Filt.'))+
+  geom_point(aes(TIMESTAMP,H.c,col='clean'))+
   scale_y_continuous(expression('H ('*W~m^-2*')'))+
   scale_color_manual(values = c('black','red'))
 
 ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,co2_flux,col='Filt.'))+
-  geom_point(aes(ts,co2_flux.c,col='clean'))+
+  geom_point(aes(TIMESTAMP,co2_flux,col='Filt.'))+
+  geom_point(aes(TIMESTAMP,co2_flux.c,col='clean'))+
   scale_y_continuous (expression('NEE ('*mu*mol~m^-2~s^-1*')'),
                       limits = c(-20,20))+
   scale_color_manual(values = c('black','red'))
 
 ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
-  geom_point(aes(ts,ch4_flux*43.2,col='Filt.'))+
-  geom_point(aes(ts,ch4_flux.c*43.2,col='clean'))+
+  geom_point(aes(TIMESTAMP,ch4_flux*43.2,col='Filt.'))+
+  geom_point(aes(TIMESTAMP,ch4_flux.c*43.2,col='clean'))+
   scale_y_continuous(expression(CH[4]~'flux ('*mu*mol~m^-2~s^-1*')'),
                      limits = c(-3,8))+
   scale_color_manual(values = c('black','red'))
+
+```
+
+
+# Energy Balance
+
+combine energy fluxes by met and flux components
+
+```{r}
+df$met = (df$LWIN_1_1_1.c + df$SWIN_1_1_1.c) - (df$LWOUT_1_1_1.c + df$SWOUT_1_1_1.c)
+df$flux = df$H.c + df$LE.c
+
+plot(df$met, df$flux)
+
+ggplot(data = df)+
+  geom_point(aes(x = met, y = flux))+
+  geom_abline(aes(slope = 1, intercept = 1))+
+  scale_x_continuous(limits = c(-100, 300))+
+  scale_y_continuous(limits = c(-100, 300))
 
 ```
 
@@ -843,8 +801,8 @@ ggplot(data = df)+theme_bw()+geom_hline(yintercept = 0)+
 set hour and month vectors to be able to take the averages
 
 ```{r, warning=FALSE}
-df$hour = as.numeric(format(df$ts,'%H'))
-df$month = as.numeric(format(df$ts,'%m'))
+df$hour = as.numeric(format(df$TIMESTAMP,'%H'))
+df$month = as.numeric(format(df$TIMESTAMP,'%m'))
 
 diel = df %>%
   group_by(hour,month) %>%
@@ -870,13 +828,6 @@ levels(diel$month)
 ## CH4
 
 ```{r, warning=FALSE}
-ggplot(data = diel)+geom_hline(yintercept = 0)+
-  geom_line(aes(hour,ch4_flux.c_fn1),lty=2)+
-  geom_ribbon(aes(x = hour,y = ch4_flux.c_fn1,
-                  ymax = ch4_flux.c_fn1 + ch4_flux.c_fn2,
-                  ymin = ch4_flux.c_fn1 - ch4_flux.c_fn2),
-              alpha= 0.5)+
-  facet_wrap(~month)
 
 ggplot(data = diel)+geom_hline(yintercept = 0)+
   geom_line(aes(hour,ch4_flux.c_fn1*43.2),lty=2)+
@@ -913,9 +864,8 @@ ggplot(data = diel)+geom_hline(yintercept = 0)+
 ```
 
 # Save
-
+ 
 ```{r, warning=FALSE}
-df <- df[!duplicated(df$ts), ]
 
-write.csv(x = df,file = 'C:/Users/klynoe/Documents/YKD/unburned/R_outputs/ykunburned_met_fluxes_2024_2025_cleaned.csv',row.names = F,quote = T)
+write.csv(x = df,file = './outputs/cleaning/YKUnburned_met_flux_2025_clean.csv',row.names = F,quote = T)
 ```
