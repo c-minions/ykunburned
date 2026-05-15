@@ -187,6 +187,7 @@ df$ts <- round_date(df$ts, unit = "30 minutes")
 df = df[!duplicated(df$ts),]
 #df = subset(df, ts > as.POSIXct('2024-08-31 23:30:00', tz = 'UTC'))
 
+
 # Ensure continuous time series
 mindate = floor_date(min(df$ts), unit = 'month')
 maxdate = ceiling_date(max(df$ts), unit = 'month')
@@ -195,7 +196,6 @@ ts_seq = as.data.frame(ts_seq)
 names(ts_seq) = "ts"
 
 df = merge(ts_seq, df, by = 'ts', all.x = T)
-
 
 # Convert to numeric when applicable 
 for (i in 2:ncol(df)){
@@ -218,6 +218,7 @@ df_flux <- fread('./outputs/cleaning/ykunburned_fluxes_merged.csv')
 df <- merge(df, df_flux[, c("ts", "air_t_mean", "air_pressure", "RH")], by = "ts", all.x = TRUE)
 
 rm(df_flux)
+
 
 ```
 
