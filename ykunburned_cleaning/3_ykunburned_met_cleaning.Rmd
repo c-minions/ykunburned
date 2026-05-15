@@ -88,7 +88,7 @@ ggplot(data = df)+
   scale_y_continuous(limits = c(90,110),
                      expression ('Barometric Pressure ('*kPa*')'))
 
-df$PA_1_1_1.c = df$PA_1_1_1.limits
+df$PA_1_1_1.c <- PA_1_1_1.limits
 
 ```
 
