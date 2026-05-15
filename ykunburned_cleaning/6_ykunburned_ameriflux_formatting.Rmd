@@ -1,5 +1,5 @@
 ---
-title: "Untitled"
+title: "Ameriflux Formatting"
 author: "Dani Trangmoe"
 date: "`r Sys.Date()`"
 output: html_document
@@ -7,24 +7,267 @@ output: html_document
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_knit$set(root.dir = 'C:/Users/dtrangmoe/Documents/GitHub/YKunburned_cleaning_processing/') #use this to set your directory
 ```
 
-## R Markdown
-
-This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
-
-When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
-
-```{r cars}
-summary(cars)
+Libraries
+```{r}
+rm(list = ls())
+library(data.table)
+library(ggplot2)
+library(dplyr)
+library(zoo)
+library(stringr)
+Sys.setenv(TZ = "UTC")
 ```
 
-## Including Plots
 
-You can also embed plots, for example:
+Useful link for finding Ameriflux formatting conventions: https://ameriflux.lbl.gov/data/aboutdata/data-variables/
 
-```{r pressure, echo=FALSE}
-plot(pressure)
+Load Data
+```{r}
+
+df = fread(input = './outputs/cleaning/YKunburned_met_flux_2025_clean.csv')
+
+## Select correct time period
+
+# df <- df[df$TIMESTAMP <= as.POSIXct("2026-01-01 0000", tz = "UTC"), ]
+
 ```
 
-Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+# Format Timestamps
+Format the time stamps at start and end
+```{r}
+TIMESTAMP_END = df$TIMESTAMP
+
+yeare = format(TIMESTAMP_END,"%Y")
+monthe = format(TIMESTAMP_END,"%m")
+daye = format(TIMESTAMP_END,"%d")
+houre = format(TIMESTAMP_END,"%H")
+mine = format(TIMESTAMP_END,"%M")
+
+TIMESTAMP_END = paste(yeare,monthe,daye,houre,mine,sep = '')
+
+TIMESTAMP_START = df$TIMESTAMP - 30*60
+
+years = format(TIMESTAMP_START,"%Y")
+months = format(TIMESTAMP_START,"%m")
+days = format(TIMESTAMP_START,"%d")
+hours = format(TIMESTAMP_START,"%H")
+mins = format(TIMESTAMP_START,"%M")
+
+TIMESTAMP_START = paste(years,months,days,hours,mins,sep = '')
+rm(daye,days,mine,mins,houre,hours,monthe,months,yeare,years)
+```
+
+# Format Data
+
+Name data according to Ameriflux Standards. Also do unit conversions.
+```{r}
+#gas concentrations and variance ################################
+CO2 = df$co2_mole_fraction
+CH4 = ifelse(df$ch4_mole_fraction<0,NA,df$ch4_mole_fraction*1000) #convert from umol to nmol
+H2O = df$h2o_mole_fraction
+
+CO2_MIXING_RATIO = df$co2_mixing_ratio
+CH4_MIXING_RATIO = ifelse(df$ch4_mixing_ratio<0,NA,df$ch4_mixing_ratio*1000) #convert from umol to nmol
+#H2O mole fraction and H2O mixing ratio are identical
+
+#Gas Fluxes ######################
+#CO2 flux is umol m-2 s-1
+FC   = df$co2_flux.c
+FCH4 = df$ch4_flux.c*1000 #convert from umol m-2 s-1 to nmol m-2 s-1
+FH2O = ifelse(df$h2o_flux > 10, NA, df$h2o_flux) # removes crazy values
+
+#energy fluxes ###########################
+G_1_1_1 = df$SHF_1_1_1.c
+G_2_1_1 = df$SHF_2_1_1.c
+G_3_1_1 = df$SHF_3_1_1.c
+H       = df$H.c
+LE      = df$LE.c
+
+
+#meteorology and weather #################################
+TA      = df$TA_1_1_1.c    # Air T in Deg C
+SVP     = 610.7*10^((7.5*TA)/(237.3+TA)) #NOT INCLUDED IN FINAL
+PA      = df$PA_1_1_1.c    # air pressure in kPA
+RH      = df$RH_1_1_1.c   #RH in %
+T_SONIC = df$sonic_temperature-273.15 #sonic temp in Deg C
+VPD     = ((100 - RH)/100)*SVP/100 #VPD in hPA
+P       = df$P_RAIN_1_1_1 # rain in mm
+
+## Add this line in when you get snow depth data!
+# D_SNOW  = ifelse(df$SD_1_1_1.c == 0,NA,df$SD_1_1_1.c*100)  # snow depth in cm, standardize summer values between years
+
+
+#Radiation #####################################
+ALB = df$ALB_1_1_1.c*100 #albedo in %
+
+LW_IN  = df$LWIN_1_1_1.c  # Wm-2
+LW_OUT = df$LWOUT_1_1_1.c # Wm-2
+SW_IN = df$SWIN_1_1_1.c   # Wm-2
+SW_OUT = df$SWOUT_1_1_1.c # Wm-2
+
+NETRAD = df$RN_1_1_1.c     # Wm-2
+
+PPFD_IN = df$PPFD_1_1_1.c   # par in umol m-2 s-1
+
+#Soil factors ###################################
+#all swc in %
+SWC_1_1_1 = df$SWC_1_1_1*100
+SWC_2_1_1 = df$SWC_2_1_1*100
+SWC_3_1_1 = df$SWC_3_1_1*100
+
+#all soil temps deg C
+TS_1_1_1 = df$TS_1_1_1.c
+TS_2_1_1 = df$TS_2_1_1.c
+TS_3_1_1 = df$TS_3_1_1.c
+
+#wind and turbulence parameters ##############################
+MO_LENGTH = df$L
+ZL        = df$`(z-d)/L`
+TAU       = df$Tau.c
+
+U_SIGMA = sqrt(df$u_var)
+V_SIGMA = sqrt(df$v_var)
+W_SIGMA = sqrt(df$w_var)
+
+USTAR = df$`u*`
+
+WD     = df$wind_dir
+WS     = df$wind_speed
+
+#Quality flags from EP (Mauder and Foken) ################
+FC_SSITC_TEST   = df$qc_co2_flux
+FCH4_SSITC_TEST = df$qc_ch4_flux
+H_SSITC_TEST    = df$qc_H
+LE_SSITC_TEST   = df$qc_LE
+TAU_SSITC_TEST  = df$qc_Tau
+```
+
+# Plots
+```{r}
+plot(CO2) #umol
+plot(CH4) #nmol
+plot(H2O) #mmol
+```
+
+```{r}
+plot(CO2_MIXING_RATIO) #umol
+plot(CH4_MIXING_RATIO) #nmol
+```
+
+```{r}
+plot(FC)
+plot(FCH4)
+plot(FH2O)
+```
+
+```{r}
+plot(G_1_1_1)
+plot(G_2_1_1)
+plot(G_3_1_1)
+plot(H)
+plot(LE)
+```
+
+```{r}
+plot(PA)     
+plot(RH)
+plot(T_SONIC)
+plot(TA)   
+plot(VPD) 
+# plot(D_SNOW) # Add when you have snow depth data
+plot(P)
+```
+
+```{r}
+plot(ALB)
+plot(LW_IN)
+plot(LW_OUT)
+plot(SW_IN)
+plot(SW_OUT)
+plot(NETRAD)
+plot(PPFD_IN)
+```
+
+```{r}
+plot(SWC_1_1_1)
+plot(SWC_2_1_1)
+plot(SWC_3_1_1)
+
+plot(TS_1_1_1)
+plot(TS_2_1_1)
+plot(TS_3_1_1)
+```
+
+
+
+```{r}
+plot(MO_LENGTH)
+plot(ZL)
+plot(TAU)
+plot(U_SIGMA)
+plot(V_SIGMA)
+plot(W_SIGMA)
+plot(USTAR)
+plot(WD)
+plot(WS)
+```
+
+```{r}
+plot(FC_SSITC_TEST)
+plot(FCH4_SSITC_TEST)
+plot(H_SSITC_TEST)
+plot(LE_SSITC_TEST)
+plot(TAU_SSITC_TEST)
+```
+
+# Save
+```{r}
+US_YK2 <- data.frame(TIMESTAMP_START,TIMESTAMP_END
+,CO2,CH4,H2O
+,CO2_MIXING_RATIO,CH4_MIXING_RATIO
+,FC,FCH4,FH2O
+,G_1_1_1,G_2_1_1, G_3_1_1
+,H
+,LE
+,PA     
+,RH
+,T_SONIC
+,TA   
+,VPD 
+#,D_SNOW
+,P
+,ALB
+,LW_IN
+,LW_OUT
+,SW_IN
+,SW_OUT
+,NETRAD
+,PPFD_IN
+,SWC_1_1_1
+,SWC_2_1_1
+,SWC_3_1_1
+,TS_1_1_1
+,TS_2_1_1
+,TS_3_1_1
+,MO_LENGTH,ZL,TAU,U_SIGMA,V_SIGMA,W_SIGMA,USTAR,WD,WS
+,FC_SSITC_TEST,FCH4_SSITC_TEST,H_SSITC_TEST,LE_SSITC_TEST,TAU_SSITC_TEST)
+```
+
+
+Write off final csv with Ameriflux naming convention
+```{r}
+siteID = "US-YK2"
+resolution = 'HH'
+tsstart = US_YK2$TIMESTAMP_START[1]
+tsend   = US_YK2$TIMESTAMP_END[nrow(US_YK2)]
+
+filename = paste(siteID,resolution,tsstart,tsend,sep = '_')
+filename = paste("./ameriflux/",filename,".csv",sep = "")
+
+write.csv(x = US_YK2,file = filename,row.names = F,na = "-9999")
+```
+
+
